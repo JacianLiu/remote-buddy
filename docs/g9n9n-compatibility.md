@@ -19,6 +19,24 @@
 
 G9N9N 兼容款众多，同为 VID/PID `18D1:9450`、DIS 型号 `A0` 甚至同为 `HID 版本 0x0110` 的设备，仍可能属于上述不同固件或硬件表现。购买与版本识别请查看[设备页面](https://remote.zfdang.com/device.html)；型号名称、相同 VID/PID 或单一 HID 版本号都不能代替实际单键按键测试。
 
+## 已知型号速查（收到 probe 报告时先对照此表）
+
+上面按 HID / 固件批次展开，下表按**产品型号**汇总目前见过的 Google ATVV 遥控器。GY3LE 与 ZTKA-IR57 的 VID/PID 完全相同，**只能靠 DIS `2A24`（probe 报告里的 `model_number_2A24`）区分**；小米 RC001/RC003、T1-Remote 与 Apple Siri Remote 属于其他协议族，不在本文档范围。每条结论对应的用户报告与原始 probe 数据见 [Probe 检测遥控器台账](probe-detected-remotes.md)。
+
+| 型号 | VID / PID | DIS `2A24`（`model_number_2A24`） | 普通按键格式 | 语音格式 | 接入方式 | 证据状态 |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Chromecast Voice Remote（G9N9N）** | `18D1:9450` | 常见 `A0`（也有 `0.0.1` / `HID_MOUSE` 等兼容款） | Report ID `1` 索引式或 Report ID `2` consumer usage，批次间长度分化 | 16 kHz IMA-ADPCM / ATVV | 原生 HID（`0x0110 / 26.2`）或 `.mobileconfig` 蓝牙日志恢复（`26.7` / `26.0` / `0x011B`） | 已实测，完整支持，详见上表 |
+| **Google TV Streamer Voice Remote（GY3LE）** | `18D1:9451`（用户自报） | 尚无 probe 报告，无实测值 | 未实测；代码按 G9N9N 的 indexed consumer 表处理 | 未实测；按 16 kHz ATVV 处理 | 代码按 `.googleStreamerVoiceRemote` 接入 | 仅有 [#365](https://github.com/zfdang/remote-buddy/issues/365) 用户自报 VID/PID 与广播名，无 probe、无受控抓包，详见 [GY3LE 公开资料研究](gy3le-public-research.md) |
+| **ZTKA-IR57**（G9N9N 外壳兼容款，Telink 方案） | `18D1:9451` | `ZTKA-IR57` | Report ID `2` 紧凑 2 字节码 `01`–`0D`，音量走 Report ID `1` 6 字节 | 8 kHz IMA-ADPCM / 134 字节帧（含 6 字节帧头） | 无公开 `IOHIDDevice`，BLE GATT + `.mobileconfig` 日志恢复 | [#374](https://github.com/zfdang/remote-buddy/issues/374) probe 实测；真机验收中 |
+
+判断规则（对应 `G9N9NProtocol.resolveGoogleStreamerModel`）：
+
+- `model_number_2A24=ZTKA-IR57` → 判为 `.chromecastVoiceRemote`（紧凑键码 + 8 kHz 语音）。
+- `18D1:9451` 且 `2A24` 为其他值 → 判为 `.googleStreamerVoiceRemote`（GY3LE，indexed consumer 键码 + 16 kHz 语音）。
+- `2A24` 读取失败会回退成 GY3LE，日志里可查 `BLE MODEL fallback=google_streamer_voice_remote reason=...`；此时若按键全失效，优先怀疑这条回退路径。
+
+**已知问题（Windows）**：G9N9N 兼容款（HID `0x011B`）的 Home 键映射为显示桌面／任务视图时，系统原生 Browser Home（`VK_BROWSER_HOME 0xAC`）行为会同时触发打开浏览器首页，出现原生功能与应用映射并存的现象（见 [#377](https://github.com/zfdang/remote-buddy/issues/377) 及 issue 附件的 `app.log`）。这是 Raw Input 旁路监听不拦截原生按键所致，不属于按键映射失效。
+
 本次验证的原生完全支持样机（`0x0110 / 固件 26.2`）由项目维护者实际购买并验证，[购买链接（拼多多，实购约 ¥15）](https://mobile.yangkeduo.com/goods.html?ps=wI005ehWCi)（不同批次卖家的固件与硬件修订可能随时变更，仍请以上手向导实测为准）。
 
 ## 首次设置与接入判断
