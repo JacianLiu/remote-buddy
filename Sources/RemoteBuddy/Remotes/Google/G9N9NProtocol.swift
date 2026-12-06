@@ -255,8 +255,12 @@ enum G9N9NProtocol {
     }
 
     static func acceptsCapabilities(_ caps: ATVVCapabilities) -> Bool {
-        caps.version == 0x0100 && caps.codecs & 0x02 != 0 &&
-            caps.selectedCodec == 0x02 && ATVVProtocol.supportsFrameSize(caps.frameSize)
+        let supportedCodec = (caps.codecs & 0x02 != 0 && caps.selectedCodec == 0x02) ||
+            (caps.codecs & 0x01 != 0 && caps.selectedCodec == 0x01)
+        return caps.version == 0x0100 &&
+            supportedCodec &&
+            ATVVProtocol.supportsAudio(sampleRate: caps.sampleRate) &&
+            ATVVProtocol.supportsFrameSize(caps.frameSize)
     }
 }
 
@@ -265,14 +269,60 @@ struct G9N9NReadiness {
     private(set) var identityConfirmed = false
     private(set) var audioConfirmed = false
     private(set) var identifiedModel: RemoteModel?
+    private var reportedIdentity: RemoteHIDIdentity?
+    private var expectsModelNumber = false
+    private var modelNumberResolved = false
+    private var modelNumber: String?
     var isReady: Bool { identityConfirmed && audioConfirmed }
 
-    // Retail model and DIS model strings can differ across compatible versions.
-    // Validate the same peripheral's PnP identity, never gate on its model string.
+    mutating func expectModelNumber() {
+        expectsModelNumber = true
+        if !modelNumberResolved, reportedIdentity == .googleStreamer {
+            identifiedModel = nil
+            identityConfirmed = false
+        }
+    }
+
+    // Retail model and DIS model strings can differ across compatible versions,
+    // except 18D1:9451 batches where DIS 2A24 separates G9N9N ZTKA-IR57 from GY3LE.
     @discardableResult mutating func acceptIdentity(_ identity: RemoteHIDIdentity?) -> Bool {
-        identifiedModel = identity?.googleRemoteModel
-        identityConfirmed = identifiedModel != nil
-        return identityConfirmed
+        switch identity {
+        case .chromecast:
+            reportedIdentity = identity
+            identifiedModel = .chromecastVoiceRemote
+            identityConfirmed = true
+            return true
+        case .googleStreamer:
+            reportedIdentity = identity
+            if expectsModelNumber && !modelNumberResolved {
+                identifiedModel = nil
+                identityConfirmed = false
+                return true
+            }
+            identifiedModel = Self.resolveGoogleStreamerModel(modelNumber: modelNumber)
+            identityConfirmed = true
+            return true
+        default:
+            reportedIdentity = nil
+            identifiedModel = nil
+            identityConfirmed = false
+            return false
+        }
+    }
+
+    mutating func resolveModelNumber(_ raw: String?) {
+        modelNumber = raw
+        modelNumberResolved = true
+        if reportedIdentity == .googleStreamer {
+            identifiedModel = Self.resolveGoogleStreamerModel(modelNumber: raw)
+            identityConfirmed = true
+        }
+    }
+
+    private static func resolveGoogleStreamerModel(modelNumber: String?) -> RemoteModel {
+        ZTKAIR57Protocol.isMatchingModelNumber(modelNumber)
+            ? .chromecastVoiceRemote
+            : .googleStreamerVoiceRemote
     }
 
     @discardableResult mutating func acceptCapabilities(_ caps: ATVVCapabilities) -> Bool {

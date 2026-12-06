@@ -52,10 +52,12 @@ enum BTLEServerReportLog {
     /// cross-device overlap risk.
     static let attributionWindow: TimeInterval = 0.1
 
-    /// Returns true only for BLE report shapes and button payloads emitted by G9N9N
-    /// ordinary button reports (Report ID 1 with 1-2 byte indexed payload, or Report ID 2
-    /// with 2-byte little-endian consumer payload).
+    /// Returns true only for BLE report shapes and button payloads emitted by Google ATVV
+    /// ordinary button reports (standard Report ID 1/2 and ZTKA-IR57 compact Report ID 1/2).
     static func isValidG9N9NShortReport(_ report: Report) -> Bool {
+        if ZTKAIR57Protocol.isValidShortReport(report) {
+            return true
+        }
         switch report.reportID {
         case 1:
             guard (1...2).contains(report.data.count) else { return false }

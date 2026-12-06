@@ -417,7 +417,7 @@ extension HIDRemoteMonitor {
                 armNativeSuppression(button: button, edge: .down)
             }
             var shouldPerformAction = true
-            if let deviceFingerprint,
+            if deviceFingerprint != nil || (currentReportOrigin == .btleServerLog && profileID != nil),
                let routing = onButtonPressed?(profileID, deviceFingerprint, button) {
                 if profileID == nil {
                     profileID = routing.profileID

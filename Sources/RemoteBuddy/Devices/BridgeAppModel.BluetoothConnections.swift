@@ -200,6 +200,10 @@ extension BridgeAppModel {
             pendingRemotePowerStates.removeValue(forKey: identifier)
             pendingRemoteModels.removeValue(forKey: identifier)
         }
+        if let removedMonitor = btleLogMonitors.removeValue(forKey: profileID) {
+            appliedHIDMonitoringConfiguration = nil
+            removedMonitor.stop()
+        }
         if let fingerprint = profile.hidFingerprint {
             appliedHIDMonitoringConfiguration = nil
             hidMonitors.removeValue(forKey: fingerprint)?.stop()

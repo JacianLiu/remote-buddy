@@ -461,6 +461,7 @@ extension BridgeAppModel {
 
     func cancelButtonMappingInteractions(device: UUID?) {
         hidMonitors.values.filter { $0.profileID == device }.forEach { $0.cancelMappingInteractions() }
+        btleLogMonitors.values.filter { $0.profileID == device }.forEach { $0.cancelMappingInteractions() }
         if discoveryHIDMonitor?.profileID == device { discoveryHIDMonitor?.cancelMappingInteractions() }
         AppLogger.shared.write("BUTTON CONFIGURATION phase=completed result=interactions_cancelled")
     }
@@ -501,8 +502,10 @@ extension BridgeAppModel {
         appSwitcherCoordinator.cancelAll()
         hidEventSuppressor.stop()
         hidMonitors.values.forEach { $0.stop() }
+        btleLogMonitors.values.forEach { $0.stop() }
         discoveryHIDMonitor?.stop()
         hidMonitors.removeAll()
+        btleLogMonitors.removeAll()
         discoveryHIDMonitor = nil
         remoteInput.activeRemoteButtons = []
         remoteInput.lastObservedRemoteButtonReport = nil
@@ -608,6 +611,7 @@ extension BridgeAppModel {
 
     enum BTLEServerLogDispatchTarget: Equatable {
         case boundMonitor(fingerprint: String, profileID: UUID)
+        case btleLogMonitor(profileID: UUID, model: RemoteModel)
         case drop(reason: String)
     }
 
@@ -621,7 +625,6 @@ extension BridgeAppModel {
             profiles
                 .filter {
                     RemoteCatalog.descriptor(for: $0.model).supportsBluetoothLogKeyRecovery &&
-                        $0.hidFingerprint != nil &&
                         $0.effectiveHIDInputMode == .bluetoothLogRecovery
                 }
                 .compactMap(\.bluetoothIdentifier)
@@ -631,8 +634,7 @@ extension BridgeAppModel {
            let selectedProfileID,
            let selected = profiles.first(where: {
                $0.id == selectedProfileID &&
-                   RemoteCatalog.descriptor(for: $0.model).supportsBluetoothLogKeyRecovery &&
-                   $0.hidFingerprint != nil
+                   RemoteCatalog.descriptor(for: $0.model).supportsBluetoothLogKeyRecovery
            }),
            let bluetoothID = selected.bluetoothIdentifier {
             targets.insert(bluetoothID)
@@ -644,6 +646,7 @@ extension BridgeAppModel {
         peripheral: UUID,
         profiles: [RemoteDeviceProfile],
         boundMonitorFingerprints: Set<String>,
+        btleLogMonitorProfileIDs: Set<UUID> = [],
         isOnboardingComplete: Bool,
         onboardingControlSource: OnboardingControlSource,
         selectedProfileID: UUID?
@@ -661,13 +664,16 @@ extension BridgeAppModel {
         guard eligible else {
             return .drop(reason: "native_full_mode")
         }
-        guard let fingerprint = profile.hidFingerprint else {
+        if let fingerprint = profile.hidFingerprint {
+            guard boundMonitorFingerprints.contains(fingerprint) else {
+                return .drop(reason: "bound_monitor_unavailable")
+            }
+            return .boundMonitor(fingerprint: fingerprint, profileID: profile.id)
+        }
+        guard btleLogMonitorProfileIDs.contains(profile.id) else {
             return .drop(reason: "unbound_hid_profile")
         }
-        guard boundMonitorFingerprints.contains(fingerprint) else {
-            return .drop(reason: "bound_monitor_unavailable")
-        }
-        return .boundMonitor(fingerprint: fingerprint, profileID: profile.id)
+        return .btleLogMonitor(profileID: profile.id, model: profile.model)
     }
 
     func stopBTLEServerLogSource(clearingRedactedObservation: Bool) {
@@ -679,8 +685,35 @@ extension BridgeAppModel {
             AppLogger.shared.write("HID BTLE_LOG source=stopped")
         }
         hidMonitors.values.forEach { $0.cancelBTLEServerLogInteractions() }
+        btleLogMonitors.values.forEach {
+            $0.cancelBTLEServerLogInteractions()
+            $0.stop()
+        }
+        btleLogMonitors.removeAll()
         if clearingRedactedObservation {
             btleServerLogRedactedObserved = false
+        }
+    }
+
+    private func synchronizeBTLEServerLogMonitors(targetPeripherals: Set<UUID>) {
+        let eligibleProfileIDs = Set(
+            settings.remoteDeviceProfiles.compactMap { profile -> UUID? in
+                guard RemoteCatalog.descriptor(for: profile.model).supportsBluetoothLogKeyRecovery,
+                      profile.hidFingerprint == nil,
+                      let bleID = profile.bluetoothIdentifier,
+                      targetPeripherals.contains(bleID)
+                else { return nil }
+                return profile.id
+            }
+        )
+        for profileID in Array(btleLogMonitors.keys) where !eligibleProfileIDs.contains(profileID) {
+            btleLogMonitors.removeValue(forKey: profileID)?.stop()
+        }
+        for profileID in eligibleProfileIDs where btleLogMonitors[profileID] == nil {
+            btleLogMonitors[profileID] = makeHIDMonitor(
+                profileID: profileID,
+                targetFingerprint: nil
+            )
         }
     }
 
@@ -717,6 +750,7 @@ extension BridgeAppModel {
             stopBTLEServerLogSource(clearingRedactedObservation: shouldClearRedacted)
             return
         }
+        synchronizeBTLEServerLogMonitors(targetPeripherals: chromecastPeripherals)
         if let existing = btleServerReportLogSource {
             existing.updatePeripherals(chromecastPeripherals)
             startBluetoothLoggingProfileMonitorIfNeeded()
@@ -756,6 +790,7 @@ extension BridgeAppModel {
             peripheral: attributed.peripheral,
             profiles: settings.remoteDeviceProfiles,
             boundMonitorFingerprints: Set(hidMonitors.keys),
+            btleLogMonitorProfileIDs: Set(btleLogMonitors.keys),
             isOnboardingComplete: settings.isOnboardingComplete,
             onboardingControlSource: settings.onboardingControlSource,
             selectedProfileID: settings.selectedRemoteProfileID
@@ -768,6 +803,17 @@ extension BridgeAppModel {
                 bluetoothLoggingProfileStatus = .installed
             }
             targetMonitor.handleBTLEServerLogReport(reportID: attributed.reportID, data: attributed.data)
+        case let .btleLogMonitor(profileID, model):
+            guard let targetMonitor = btleLogMonitors[profileID] else { return }
+            btleServerLogRedactedObserved = false
+            if bluetoothLoggingProfileStatus != .installed {
+                bluetoothLoggingProfileStatus = .installed
+            }
+            targetMonitor.handleBluetoothOnlyBTLEServerLogReport(
+                reportID: attributed.reportID,
+                data: attributed.data,
+                model: model
+            )
         case let .drop(reason):
             if reason == "unbound_hid_profile", let bridge = connections.bridges[attributed.peripheral] {
                 learnSelectedRemoteHIDIdentity(bridge)
@@ -1032,12 +1078,21 @@ extension BridgeAppModel {
             guard let self, let monitor else {
                 return profileID.map { ($0, true) }
             }
-            guard let resolvedProfileID = self.resolveProfileIDForMonitor(
-                monitor,
-                profileID: profileID,
-                fingerprint: fingerprint,
-                registerIfMissing: true
-            ) else { return nil }
+            let resolvedProfileID: UUID
+            if let fingerprint {
+                guard let resolved = self.resolveProfileIDForMonitor(
+                    monitor,
+                    profileID: profileID,
+                    fingerprint: fingerprint,
+                    registerIfMissing: true
+                ) else { return nil }
+                resolvedProfileID = resolved
+            } else {
+                guard let profileID,
+                      self.settings.remoteDeviceProfiles.contains(where: { $0.id == profileID })
+                else { return nil }
+                resolvedProfileID = profileID
+            }
             self.scheduleRemoteWakeRecovery(profileID: resolvedProfileID, reason: "hid_button")
             self.selectRemoteProfile(resolvedProfileID)
             self.remoteInput.lastRemoteButtonPress = button

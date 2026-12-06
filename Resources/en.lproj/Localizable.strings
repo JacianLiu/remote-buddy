@@ -62,7 +62,7 @@
 "connection.error.voice_service_timeout" = "Timed out connecting to the remote's Bluetooth voice service. Press a remote button to wake it and try again.";
 "connection.error.invalid_voice_response" = "The remote returned an invalid voice capability response";
 "connection.error.unsupported_16khz_codec" = "The remote did not provide a supported 16 kHz voice codec";
-"connection.error.unsupported_8khz_codec" = "The remote switched to an unsupported 8 kHz voice codec";
+"connection.error.unsupported_codec" = "The remote switched to an unsupported voice codec";
 "bluetooth.status.off" = "Bluetooth is off";
 "bluetooth.status.permission_denied" = "Bluetooth permission was not granted";
 "bluetooth.status.unsupported" = "This Mac does not support Bluetooth Low Energy";
@@ -1513,7 +1513,7 @@
 "new_remote_probe.buttons.freeform.waiting" = "Press the physical button on the remote, then describe it below:";
 "new_remote_probe.buttons.freeform.placeholder" = "Describe this button, e.g., Star button / YouTube / Input";
 "new_remote_probe.voice.instructions" = "Run the three tests below to determine whether this remote supports tap mode, hold-to-talk mode, and host-initiated microphone open.";
-"new_remote_probe.voice.privacy_note" = "Privacy: Only control commands and audio packet counts/sizes/durations are recorded. No audio or transcripts are saved.";
+"new_remote_probe.voice.privacy_note" = "Privacy: Records control commands, packet size/timing metadata, and up to ~640 bytes (first 3–5 protocol frames) of raw hex samples per test to verify framing and codec layout; full recordings and transcripts are never saved.";
 "new_remote_probe.voice.start" = "Start Test";
 "new_remote_probe.voice.retest" = "Retest";
 "new_remote_probe.voice.stop" = "Stop Test";

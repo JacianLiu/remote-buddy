@@ -1,6 +1,6 @@
 # G9N9N 语音与按键使用指南
 
-更新日期：2026-11-28。市面上的 G9N9N 遥控器即使 VID/PID 同为 `18D1:9450`、DIS 型号同报 `A0`，**甚至连 `HID 版本` 同为 `0x0110`**，在不同硬件修订或固件版本下，macOS 公开 `IOHID` 层收到的普通按键行为以及 ATVV 长录音保活表现也存在显著分化。**现在 Remote Buddy 已通过两种接入途径完整支持已知 G9N9N 批次**——区别仅在于原生兼容批次走免配置的标准系统 HID，而短报文被 macOS 丢弃的批次通过可选蓝牙日志描述文件（`.mobileconfig`，默认关闭）在内存中恢复报文，最终都可获得相同的 14 键映射与语音体验。Remote Buddy 会读取并在「遥控器连接」页展示 **HID 版本**（来自蓝牙 `PnP ID 0x2A50` 与公开 `IOHID kIOHIDVersionNumberKey`）、固件版本、硬件修订以及当前设备标注的「按键接入方式」：
+更新日期：2026-12-06。市面上的 G9N9N 遥控器即使 VID/PID 同为 `18D1:9450`、DIS 型号同报 `A0`，**甚至连 `HID 版本` 同为 `0x0110`**，在不同硬件修订或固件版本下，macOS 公开 `IOHID` 层收到的普通按键行为以及 ATVV 长录音保活表现也存在显著分化。**现在 Remote Buddy 已通过两种接入途径完整支持已知 G9N9N 批次**——区别仅在于原生兼容批次走免配置的标准系统 HID，而短报文被 macOS 丢弃的批次通过可选蓝牙日志描述文件（`.mobileconfig`，默认关闭）在内存中恢复报文，最终都可获得相同的 14 键映射与语音体验。Remote Buddy 会读取并在「遥控器连接」页展示 **HID 版本**（来自蓝牙 `PnP ID 0x2A50` 与公开 `IOHID kIOHIDVersionNumberKey`）、固件版本、硬件修订以及当前设备标注的「按键接入方式」：
 
 | 已知 HID / 固件批次 | 普通按键报告格式与长度 | macOS 系统层识别表现 | Remote Buddy 处理方式与支持结果 |
 | --- | --- | --- | --- |
@@ -8,6 +8,7 @@
 | **DIS `A0` / 固件 `26.7`** | Report ID `1`，描述符 2 槽位（含 ID 3 字节），单键按下/松开固件仅发送 **1 字节**（`03` / `00`）；同时按两键发 2 字节（`03 0B`） | 单键与松开被 `BTLEServer` 丢弃，无法走原生单键 `IOHID` | **完全支持 · 蓝牙日志恢复（`.mobileconfig`，默认关闭）**：<br>主动开启开关、安装限定 `com.apple.bluetooth` 的内置 `.mobileconfig` 并确认生效后，从 `BTLEServer` 日志恢复 1 字节短包，解锁全部 14 颗普通按键 + ATVV 语音与智能切换（是否通过 `MIC_EXTEND` 突破 60 秒待该批次长时真机验证） |
 | **`HID 0x0110` / 固件 `26.0`**（`CR PVT/MP`，见 [#256](https://github.com/zfdang/remote-buddy/issues/256)） | 最大输入报告 3 字节；公开 `IOHID` 仅能收到双键组合，单键未进入公开 `IOHID` | 单键按下与松开未进入公开 `IOHID`（现象与 `26.7` 相同） | **完全支持 · 蓝牙日志恢复（`.mobileconfig`，默认关闭）+ 原生 ATVV 语音**：<br>开启开关并安装内置 `.mobileconfig` 后由蓝牙日志恢复通道处理全部 14 颗普通按键，ATVV 语音与智能切换可用（是否通过 `MIC_EXTEND` 突破 60 秒待该批次长时真机验证） |
 | **HID 版本 `0x011B`**（`zhuhai_jieli` 杰理方案兼容款，常见 DIS `HID_MOUSE` / `0.0.1` / `CR PVT/MP0.0.1`，详见 [brightac/remote-buddy#7](https://github.com/brightac/remote-buddy/issues/7) 与 [#280](https://github.com/zfdang/remote-buddy/issues/280)） | Report ID `2`（小端 16-bit consumer usage），描述符声明不含 ID 为 3 字节、固件实际仅发 **2 字节**（如按下 `42 00`、松开 `00 00`） | 因实际长度与描述符不符，**所有普通按键报告均在 macOS `BTLEServer` 层被丢弃** | **完全支持按键 · 语音受约 60 秒上限与短按延时特性限制**：<br>安装内置 `.mobileconfig` 启用蓝牙日志后直接解析 Report ID 2 的 14 键编码，提供与原生设备一致的 14 键映射、双击/长按/连发；ATVV 长按语音可用（首包音频约 `351–364 ms` 到达），实测（[#280](https://github.com/zfdang/remote-buddy/issues/280)）主机 `MIC_OPEN` 约 **60.6 秒**静默断流且 `MIC_EXTEND` 无效；此外 `2026-11-28` 用户日志显示该固件快速短按会发 `0` 音频包并延迟到 **`1.28–1.30 秒`** 才发 `AUDIO_STOP`（已由 PR #302 引入并在后续调整为 `1.0–1.5 秒` 零音频兼容窗口，待真机终验） |
+| **DIS `ZTKA-IR57` / `V3.4.2.1`**（Telink 泰凌微方案兼容款，PnP `18D1:9451`，广播名 `Google TV Remote`，见 [#374](https://github.com/zfdang/remote-buddy/issues/374)） | Report ID `2`（2 字节紧凑键码 `01`–`0D`）、音量键走 Report ID `1`（6 字节 `01`/`02`）；ATVV 语音走 **8 kHz IMA-ADPCM + 134 字节帧（含 6 字节帧头）** | 在 macOS Tahoe 仅通过蓝牙“附近设备”建立 BLE GATT 连接，无可用公开 `IOHIDDevice` | **待真机验收 · 蓝牙日志恢复（`.mobileconfig`，默认关闭）+ 8 kHz ATVV 适配**：<br>通过 DIS `2A24 = ZTKA-IR57` 与 GY3LE 区分并按 G9N9N 外观接入，即使无 `IOHIDDevice` 也可凭 BLE 外设 UUID 绑定从 `BTLEServer` 日志恢复全部 14 颗普通按键，同时将 8 kHz 134 字节帧头 ADPCM 升采样至 16 kHz 输出；全键手感与 8 kHz 语音音质待真机验收 |
 
 > **两种接入途径与新批次说明**：
 > - Remote Buddy 对 G9N9N 的已知批次统一提供完整单键与语音支持，**区别仅在接入途径**：**原生 HID（Standard System HID）** 与 **蓝牙日志恢复（`.mobileconfig`）**。
@@ -44,7 +45,7 @@ G9N9N 兼容款众多，同为 VID/PID `18D1:9450`、DIS 型号 `A0` 甚至同�
 
 - **`0x0110 / 固件 26.2`**（`Google Inc.`）：已验证通过 `MIC_EXTEND` 保活可突破 60 秒限制并持续至主机设置上限（智能切换与按住说话均可用；主机保护性自动停麦时长可在「通用」设置 3–30 分钟、默认 5 分钟）。
 - **`HID 0x011B`**（`zhuhai_jieli` 杰理方案兼容款，DIS `HID_MOUSE / 0.0.1 / CR PVT/MP0.0.1`，详见 [#280](https://github.com/zfdang/remote-buddy/issues/280)）：社区实测显示固件会忽略 `MIC_EXTEND`，主机 `MIC_OPEN` 开麦在约 **60.6 秒**静默断流且不发 `AUDIO_STOP`；当前版本尚未实现主机端分段关麦重开，因此 `0x011B` 的单次连续录音仍受约 **60 秒**上限限制。另经 `2026-11-28` 用户实测，该批次快速短按后固件不发送音频帧并将 `AUDIO_STOP` 延迟至 **1.28–1.30 秒**才上报，Remote Buddy 仅针对 `0x011B` 的零音频延迟停止窗口（`1.0–1.5 秒`）判定重开免提（若按住超过 ~`1.4 秒` 则在 `351–364 ms` 后正常传出音频并走按住停止路径）。
-- **`26.7` / `26.0` 与其他兼容款**：ATVV 语音与智能切换可用，但是否支持 `MIC_EXTEND` 突破 60 秒尚待各自的长时真机测试。
+- **`26.7` / `26.0` / `ZTKA-IR57` 与其他兼容款**：ATVV 语音与智能切换可用，但是否支持 `MIC_EXTEND` 突破 60 秒尚待各自的长时真机测试。
 
 [完整支持与非标批次真机记录](g9n9n-hardware-debugging.md) · [同机跨平台实测分析（macOS vs Windows）](g9n9n-cross-platform-probe-analysis.md)。
 

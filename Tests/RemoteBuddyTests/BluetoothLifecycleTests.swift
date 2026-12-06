@@ -842,11 +842,17 @@ struct BluetoothLifecycleTests {
             capabilitiesConfirmed: false,
             sampleRate: 16_000
         ))
-        #expect(!ATVVSessionGate.canOpenMicrophone(
+        #expect(ATVVSessionGate.canOpenMicrophone(
             phase: .ready(1),
             generation: 1,
             capabilitiesConfirmed: true,
             sampleRate: 8_000
+        ))
+        #expect(!ATVVSessionGate.canOpenMicrophone(
+            phase: .ready(1),
+            generation: 1,
+            capabilitiesConfirmed: true,
+            sampleRate: 44_100
         ))
         #expect(ATVVSessionGate.canOpenMicrophone(
             phase: .ready(1),

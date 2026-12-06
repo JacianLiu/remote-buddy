@@ -277,6 +277,39 @@ extension HIDRemoteMonitor {
         }
     }
 
+    /// Feeds a BLE-attributed BTLEServer log report for a configured Google remote that does
+    /// not expose an IOHIDDevice on macOS (so `deviceFingerprint` and `manager` are nil).
+    func handleBluetoothOnlyBTLEServerLogReport(
+        reportID: UInt32,
+        data: Data,
+        model: RemoteModel
+    ) {
+        guard profileID != nil else {
+            diagnosticLogger("HID BTLE_LOG report_unrouted reason=unbound_monitor id=\(reportID)")
+            return
+        }
+        guard runtimePermissionsAreValid() else {
+            diagnosticLogger("HID REPORT rejected reason=runtime_permission_revoked source=btle_log")
+            releaseForRevokedPermissions()
+            return
+        }
+        let previousFamily = currentReportFamily
+        let previousModel = currentReportGoogleModel
+        let previousDescriptor = currentReportDescriptor
+        let previousOrigin = currentReportOrigin
+        defer {
+            currentReportFamily = previousFamily
+            currentReportGoogleModel = previousModel
+            currentReportDescriptor = previousDescriptor
+            currentReportOrigin = previousOrigin
+        }
+        currentReportFamily = .googleATVV
+        currentReportGoogleModel = model
+        currentReportDescriptor = nil
+        currentReportOrigin = .btleServerLog
+        parseAndProcess(reportID: reportID, data: data, source: "btle_log")
+    }
+
     func handleReport(
         from device: IOHIDDevice,
         reportID: UInt32,

@@ -260,6 +260,7 @@ final class BridgeAppModel: ObservableObject, BluetoothRemoteBridgeDelegate {
     var onboardingWindowIsActive: () -> Bool
     var hidMonitoringInterrupted = false
     var hidMonitors: [String: HIDRemoteMonitor] = [:]
+    var btleLogMonitors: [UUID: HIDRemoteMonitor] = [:]
     var discoveryHIDMonitor: HIDRemoteMonitor?
     /// Google readiness derives from the shared public Bluetooth bridges.
     var connectedChromecastProfileIDs = Set<UUID>()
@@ -427,7 +428,7 @@ final class BridgeAppModel: ObservableObject, BluetoothRemoteBridgeDelegate {
               })
         else { return }
         settings.setHIDInputMode(mode, for: targetID)
-        for monitor in Array(hidMonitors.values) + (discoveryHIDMonitor.map { [$0] } ?? [])
+        for monitor in Array(hidMonitors.values) + Array(btleLogMonitors.values) + (discoveryHIDMonitor.map { [$0] } ?? [])
         where monitor.profileID == nil || monitor.profileID == targetID {
             monitor.clearTransientInputState(emitEmptyActiveButtons: false)
         }

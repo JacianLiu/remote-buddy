@@ -257,10 +257,9 @@ struct G9N9NProtocolTests {
         #expect(readiness.isReady)
     }
 
-    @Test func replacementWithNo16kCodecOrBadFrameSizeCannotBecomeReady() throws {
+    @Test func replacementWithNoSupportedCodecOrBadFrameSizeCannotBecomeReady() throws {
         for bytes: [UInt8] in [
             [0x0B, 1, 0, 0, 3, 0, 120, 0, 0], // no codecs: must not borrow the interaction bits
-            [0x0B, 1, 0, 1, 3, 0, 120],        // 8 kHz only
             [0x0B, 0, 4, 2, 0, 0, 120, 0, 0], // unsupported protocol revision
             [0x0B, 1, 0, 2, 3, 2, 1],          // unbounded frame size
         ] {

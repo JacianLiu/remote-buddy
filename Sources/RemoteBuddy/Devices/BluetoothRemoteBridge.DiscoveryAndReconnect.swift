@@ -346,6 +346,7 @@ extension BluetoothRemoteBridge {
         t1Readiness = T1RemoteReadiness()
         candidateFamily = .xiaomi
         identifiedModel = nil
+        googleModelNumberUnavailableReason = nil
         reportedHIDIdentity = nil
         capabilities = Self.defaultCapabilities
         currentAttemptUsesCachedTarget = false

@@ -30,6 +30,18 @@ final class GoogleATVVHIDAdapter: RemoteHIDProtocolAdapter {
             (source == "device" || googleIndexedReportsIncludeID) &&
             data == Data([UInt8(reportID), 0])
             ? Data([UInt8(reportID), 0, 0]) : data
+        if indexedLayout == nil,
+           model == nil || model == .chromecastVoiceRemote,
+           let compactUsages = ZTKAIR57Protocol.usages(
+               reportID: reportID,
+               data: normalizedData,
+               payloadOnly: payloadOnly
+           ) {
+            return .mapped(
+                HIDRemoteMonitor.ParsedHIDReport(mappedUsages: compactUsages, observedPassthroughUsages: []),
+                voiceHoldChanged: nil
+            )
+        }
         guard let usages = G9N9NProtocol.usages(
             reportID: reportID,
             data: normalizedData,

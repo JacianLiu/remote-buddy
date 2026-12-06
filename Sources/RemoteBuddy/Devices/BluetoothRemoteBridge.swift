@@ -101,6 +101,7 @@ final class BluetoothRemoteBridge: NSObject {
     var microphoneKeepalive: ScheduledOperation?
     var microphoneKeepaliveCount = 0
     var identifiedModel: RemoteModel?
+    var googleModelNumberUnavailableReason: String?
     var reportedHIDIdentity: RemoteHIDIdentity?
     var onHIDIdentityUpdate: (() -> Void)?
     var deviceInformation = RemoteDeviceInformation() {

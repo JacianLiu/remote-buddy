@@ -85,7 +85,7 @@ struct NewRemoteProbeTests {
         #expect(withSend.shouldSendMicrophoneClose)
     }
 
-    @Test func voiceNotificationClassifierRedactsUnknownCharacteristicsAndNeverExportsAudioBytes() {
+    @Test func voiceNotificationClassifierRedactsUnknownCharacteristicsAndBoundsPrefixSamples() throws {
         #expect(NewRemoteProbeVoiceNotificationClassifier.classify(characteristicUUID: ATVVProtocol.controlUUID) == .atvvControl)
         #expect(NewRemoteProbeVoiceNotificationClassifier.classify(characteristicUUID: ATVVProtocol.audioUUID) == .atvvAudio)
         #expect(NewRemoteProbeVoiceNotificationClassifier.classify(characteristicUUID: "FF03") == .unknownCharacteristicNotify)
@@ -93,19 +93,24 @@ struct NewRemoteProbeTests {
         var hold = NewRemoteProbeVoiceModeAttempt(mode: .holdMode, tested: true)
         hold.audioStreamStats.recordPacket(
             characteristicUUID: ATVVProtocol.audioUUID,
-            data: Data([0xDE, 0xAD, 0xBE, 0xEF, 0x12, 0x34]),
+            data: Data([
+                0xDE, 0xAD, 0xBE, 0xEF, 0x12, 0x34, 0x56, 0x78,
+                0x9A, 0xBC, 0xDE, 0xF0, 0x01, 0x02, 0x03, 0x04,
+                0xAA, 0xBB, 0xCC, 0xDD,
+            ]),
             elapsedMilliseconds: 100
         )
-        hold.audioStreamStats.recordPacket(
-            characteristicUUID: ATVVProtocol.audioUUID,
-            data: Data([0x11, 0x22, 0x33, 0x44, 0x55]),
-            elapsedMilliseconds: 120
-        )
-        hold.audioStreamStats.recordPacket(
-            characteristicUUID: ATVVProtocol.audioUUID,
-            data: Data([0x99, 0x88, 0x77, 0x66, 0x55]),
-            elapsedMilliseconds: 140
-        )
+        for index in 2...25 {
+            let marker = UInt8(index)
+            let payload: [UInt8] = index == 9
+                ? [0x99, 0x88, 0x77, 0x66, 0x55]
+                : [marker, 0x22, 0x33, 0x44, 0x55]
+            hold.audioStreamStats.recordPacket(
+                characteristicUUID: ATVVProtocol.audioUUID,
+                data: Data(payload),
+                elapsedMilliseconds: 100 + (index - 1) * 20
+            )
+        }
         hold.controlEvents.append(NewRemoteProbeVoicePacketEvent(
             elapsedMilliseconds: 120,
             direction: "rx",
@@ -138,9 +143,71 @@ struct NewRemoteProbeTests {
         )
 
         let logText = report.renderedLogText()
-        #expect(logText.contains("audio_header_prefixes=6B: DE AD BE EF | 5B: 11 22 33 44"))
-        #expect(!logText.contains("99 88 77 66"))
+        let lines = logText.components(separatedBy: .newlines)
+        let headerLine = try #require(lines.first { $0.contains("audio_header_prefixes=") })
+        #expect(hold.audioStreamStats.sampleHeaderPrefixesHex.count == 8)
+        #expect(hold.audioStreamStats.samplePacketTimeline.count == 24)
+        #expect(headerLine.contains("audio_header_prefixes=20B: DE AD BE EF 12 34 56 78 9A BC DE F0 01 02 03 04 | 5B: 02 22 33 44 55"))
+        #expect(!headerLine.contains("AA BB CC DD"))
+        #expect(!headerLine.contains("99 88 77 66"))
+        #expect(logText.contains("audio_packet_timeline=+0ms:20B +20ms:5B"))
+        #expect(!logText.contains("+480ms:5B"))
+        #expect(logText.contains("audio_frame_sample_packets=25 audio_frame_sample_bytes=140"))
+        #expect(logText.contains("AUDIO_SAMPLE #1 +0ms bytes=20 hex=DE AD BE EF 12 34 56 78 9A BC DE F0 01 02 03 04 AA BB CC DD"))
         #expect(logText.contains("GATT +120ms RX uuid=FF03 bytes=12 classification=unknown_characteristic_notify payload=redacted"))
+    }
+
+    @Test func probeAudioSamplingPreservesFourCompleteFramesAndEnforcesByteCap() {
+        var attempt = NewRemoteProbeVoiceModeAttempt(mode: .holdMode, tested: true)
+        var elapsed = 100
+        // 6 frames * 134 bytes (6 * 20B + 14B) = 804 bytes across 42 packets; cap is 640B / 32 packets.
+        for frameIndex in 0..<6 {
+            let marker: UInt8 = frameIndex == 5 ? 0xEE : UInt8(frameIndex + 1)
+            let frame = Data(repeating: marker, count: 134)
+            var offset = 0
+            while offset < frame.count {
+                let end = min(offset + 20, frame.count)
+                attempt.audioStreamStats.recordPacket(
+                    characteristicUUID: ATVVProtocol.audioUUID,
+                    data: frame[offset..<end],
+                    elapsedMilliseconds: elapsed
+                )
+                offset = end
+                elapsed += 10
+            }
+        }
+        attempt.evaluateResult()
+
+        #expect(attempt.audioStreamStats.packetCount == 42)
+        #expect(attempt.audioStreamStats.totalBytes == 804)
+        #expect(attempt.audioStreamStats.sampleAudioPackets.count == 32)
+        #expect(attempt.audioStreamStats.sampleAudioBytes == 616)
+
+        let report = NewRemoteProbeReport(
+            generatedAt: Date(timeIntervalSince1970: 1_764_926_400),
+            appVersion: "v26-12-06.1119",
+            appBuild: "1119",
+            macOSVersion: "26.6.2",
+            macOSBuild: "25G83",
+            architecture: "arm64",
+            userBrandName: "Google",
+            userModelLabel: "G9N9N",
+            userNotes: "",
+            bleMetadata: NewRemoteProbeDeviceMetadata(bleName: "Google TV Remote"),
+            gattServices: [],
+            atvv: NewRemoteProbeATVVSummary(),
+            hidCandidate: nil,
+            buttonRecords: [],
+            tapVoiceAttempt: NewRemoteProbeVoiceModeAttempt(mode: .tapMode),
+            holdVoiceAttempt: attempt,
+            hostInitiatedVoiceAttempt: NewRemoteProbeVoiceModeAttempt(mode: .hostInitiatedMicOpen),
+            probeLogLines: []
+        )
+        let rendered = report.renderedLogText()
+        #expect(rendered.contains("audio_frame_sample_packets=32 audio_frame_sample_bytes=616"))
+        #expect(rendered.contains("AUDIO_SAMPLE #28 +270ms bytes=14"))
+        #expect(!rendered.contains("AUDIO_SAMPLE #33"))
+        #expect(!rendered.contains("EE EE EE"))
     }
 
     @Test func btleServerAllZeroReleaseDoesNotMarkButtonCaptured() {
@@ -300,7 +367,8 @@ struct NewRemoteProbeTests {
         #expect(logText.contains("host_sent_mic_open=true host_mic_open_trigger=on_0x08_start_search device_sent_audio_stop=true"))
         #expect(logText.contains("observed_session_ids=0x19"))
         #expect(logText.contains("BUTTON id=YouTube status=captured"))
-        #expect(logText.contains("audio_header_prefixes=5B: 77 77 01 02 | 5B: 88 88 04 05"))
+        #expect(logText.contains("audio_header_prefixes=5B: 77 77 01 02 03 | 5B: 88 88 04 05 06"))
+        #expect(logText.contains("audio_packet_timeline=+0ms:5B +30ms:5B"))
     }
 
     @Test func btleServerAttributionMatchesTargetAndRejectsAmbiguousOrForeignIndications() {

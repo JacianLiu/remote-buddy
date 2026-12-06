@@ -1,5 +1,10 @@
 import Foundation
 
+enum ATVVFrameFormat: String, Equatable, Sendable {
+    case rawADPCM = "raw_adpcm"
+    case inBandSixByteHeader = "in_band_6b"
+}
+
 enum ATVVProtocol {
     static let serviceUUID = "AB5E0001-5A21-4F05-BC7D-AF01F617B664"
     static let transmitUUID = "AB5E0002-5A21-4F05-BC7D-AF01F617B664"
@@ -7,6 +12,8 @@ enum ATVVProtocol {
     static let controlUUID = "AB5E0004-5A21-4F05-BC7D-AF01F617B664"
 
     static let getCapabilitiesV10 = Data([0x0A, 0x01, 0x00, 0x00, 0x03, 0x03])
+    static let inBandHeaderFrameSize = 134
+    static let inBandHeaderLength = 6
 
     static func inboundControlDiagnostic(_ bytes: [UInt8]) -> String? {
         guard let opcode = bytes.first, opcode != 0x0A else { return nil }
@@ -23,7 +30,7 @@ enum ATVVProtocol {
     }
 
     static func supportsAudio(sampleRate: Double) -> Bool {
-        sampleRate == 16_000
+        sampleRate == 16_000 || sampleRate == 8_000
     }
 
     static func supportsFrameSize(_ size: Int) -> Bool { (1...512).contains(size) }
@@ -56,6 +63,10 @@ struct ATVVCapabilities: Equatable {
     let selectedCodec: UInt8
     let sampleRate: Double
 
+    var frameFormat: ATVVFrameFormat {
+        frameSize == ATVVProtocol.inBandHeaderFrameSize ? .inBandSixByteHeader : .rawADPCM
+    }
+
     static func parse(_ data: Data, allowingLegacyLayout: Bool = true) -> ATVVCapabilities? {
         let bytes = Array(data)
         guard bytes.count >= 7, bytes[0] == 0x0B else { return nil }
@@ -78,14 +89,15 @@ struct ATVVCapabilities: Equatable {
         }
 
         let frameSize = Int(bytes[5]) << 8 | Int(bytes[6])
-        let selectedCodec: UInt8 = codecs & 0x02 != 0 ? 0x02 : 0x01
+        let selectedCodec: UInt8 = codecs & 0x02 != 0 ? 0x02 : (codecs & 0x01 != 0 ? 0x01 : 0x00)
+        let sampleRate: Double = selectedCodec == 0x02 ? 16_000 : (selectedCodec == 0x01 ? 8_000 : 0)
         return ATVVCapabilities(
             version: version,
             codecs: codecs,
             interaction: interaction,
             frameSize: frameSize == 0 ? 120 : frameSize,
             selectedCodec: selectedCodec,
-            sampleRate: selectedCodec == 0x02 ? 16_000 : 8_000
+            sampleRate: sampleRate
         )
     }
 }
@@ -185,6 +197,7 @@ final class ATVVAudioDecoder {
     private let postprocessor = PCMPostprocessor()
     private var pendingSync: (predictor: Int, stepIndex: Int)?
     private var framesBeforeSync = 0
+    private var lastUpsampleInput: Int?
     var pendingByteCount: Int { accumulator.pending.count }
 
     func synchronize(predictor: Int, stepIndex: Int) {
@@ -197,29 +210,77 @@ final class ATVVAudioDecoder {
         accumulator.reset()
         pendingSync = nil
         framesBeforeSync = 0
+        lastUpsampleInput = nil
         decoder.reset()
         postprocessor.reset()
     }
 
-    func append(_ data: Data, frameSize: Int, gainDB: Double) -> [[Int16]] {
-        accumulator.append(data, frameSize: frameSize).map { frame in
+    func append(
+        _ data: Data,
+        frameSize: Int,
+        sampleRate: Double = 16_000,
+        frameFormat: ATVVFrameFormat? = nil,
+        gainDB: Double
+    ) -> [[Int16]] {
+        let resolvedFormat = frameFormat
+            ?? (frameSize == ATVVProtocol.inBandHeaderFrameSize ? .inBandSixByteHeader : .rawADPCM)
+        return accumulator.append(data, frameSize: frameSize).compactMap { frame in
+            decodeFrame(frame, format: resolvedFormat, sampleRate: sampleRate, gainDB: gainDB)
+        }
+    }
+
+    func flush(
+        frameSize: Int,
+        sampleRate: Double = 16_000,
+        frameFormat: ATVVFrameFormat? = nil,
+        gainDB: Double
+    ) -> [Int16]? {
+        guard let frame = accumulator.flush(frameSize: frameSize) else { return nil }
+        let resolvedFormat = frameFormat
+            ?? (frameSize == ATVVProtocol.inBandHeaderFrameSize ? .inBandSixByteHeader : .rawADPCM)
+        return decodeFrame(frame, format: resolvedFormat, sampleRate: sampleRate, gainDB: gainDB)
+    }
+
+    private func decodeFrame(
+        _ frame: Data,
+        format: ATVVFrameFormat,
+        sampleRate: Double,
+        gainDB: Double
+    ) -> [Int16]? {
+        let rawPCM: [Int16]
+        switch format {
+        case .inBandSixByteHeader:
+            guard frame.count > ATVVProtocol.inBandHeaderLength else { return nil }
+            let start = frame.startIndex
+            let predictorBits = UInt16(frame[start + 3]) << 8 | UInt16(frame[start + 4])
+            let predictor = Int(Int16(bitPattern: predictorBits))
+            let stepIndex = Int(frame[start + 5])
+            decoder.reset(predictor: predictor, stepIndex: stepIndex)
+            rawPCM = decoder.decode(frame.dropFirst(ATVVProtocol.inBandHeaderLength))
+        case .rawADPCM:
             if let sync = pendingSync, framesBeforeSync == 0 {
                 decoder.reset(predictor: sync.predictor, stepIndex: sync.stepIndex)
                 pendingSync = nil
             }
             if framesBeforeSync > 0 { framesBeforeSync -= 1 }
-            return postprocessor.process(decoder.decode(frame), gainDB: gainDB)
+            rawPCM = decoder.decode(frame)
         }
+        let pcm = sampleRate == 8_000 ? upsample8kTo16k(rawPCM) : rawPCM
+        return postprocessor.process(pcm, gainDB: gainDB)
     }
 
-    func flush(frameSize: Int, gainDB: Double) -> [Int16]? {
-        guard let frame = accumulator.flush(frameSize: frameSize) else { return nil }
-        if let sync = pendingSync, framesBeforeSync == 0 {
-            decoder.reset(predictor: sync.predictor, stepIndex: sync.stepIndex)
-            pendingSync = nil
+    private func upsample8kTo16k(_ samples: [Int16]) -> [Int16] {
+        guard !samples.isEmpty else { return [] }
+        var output: [Int16] = []
+        output.reserveCapacity(samples.count * 2)
+        for sample in samples {
+            let current = Int(sample)
+            let midpoint = lastUpsampleInput.map { ($0 + current) / 2 } ?? current
+            output.append(Int16(midpoint))
+            output.append(sample)
+            lastUpsampleInput = current
         }
-        if framesBeforeSync > 0 { framesBeforeSync -= 1 }
-        return postprocessor.process(decoder.decode(frame), gainDB: gainDB)
+        return output
     }
 }
 

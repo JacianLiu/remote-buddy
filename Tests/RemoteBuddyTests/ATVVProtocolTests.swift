@@ -63,9 +63,11 @@ struct ATVVProtocolTests {
         #expect(ATVVProtocol.microphoneExtend(version: 0x0001, sessionID: 7) == nil)
     }
 
-    @Test func audioRateGateOnlyAccepts16kHz() {
+    @Test func audioRateGateAccepts16kHzAnd8kHzOnly() {
         #expect(ATVVProtocol.supportsAudio(sampleRate: 16_000))
-        #expect(!ATVVProtocol.supportsAudio(sampleRate: 8_000))
+        #expect(ATVVProtocol.supportsAudio(sampleRate: 8_000))
+        #expect(!ATVVProtocol.supportsAudio(sampleRate: 44_100))
+        #expect(!ATVVProtocol.supportsAudio(sampleRate: 0))
     }
 
     @Test func decoderUsesHighNibbleBeforeLowNibble() {

@@ -53,6 +53,8 @@ final class BluetoothAudioPipeline: @unchecked Sendable {
 
     func endStream(
         frameSize: Int = 120,
+        sampleRate: Double = 16_000,
+        frameFormat: ATVVFrameFormat? = nil,
         gainDB: Double = 10,
         onDecoded: (@MainActor @Sendable ([Int16]) -> Void)? = nil,
         onStop: @escaping @MainActor @Sendable () -> Void
@@ -65,7 +67,12 @@ final class BluetoothAudioPipeline: @unchecked Sendable {
         lock.unlock()
         queue.async { [self] in
             guard isCurrent(token) else { return }
-            let tailSamples = decoder.flush(frameSize: frameSize, gainDB: gainDB)
+            let tailSamples = decoder.flush(
+                frameSize: frameSize,
+                sampleRate: sampleRate,
+                frameFormat: frameFormat,
+                gainDB: gainDB
+            )
             decoder.reset()
             lock.withLock { if generation == token { fragmentBytes = 0 } }
             deliver { [self] in
@@ -109,8 +116,14 @@ final class BluetoothAudioPipeline: @unchecked Sendable {
     }
 
     @discardableResult
-    func append(_ data: Data, frameSize: Int, gainDB: Double,
-                onDecoded: @escaping @MainActor @Sendable ([Int16]) -> Void) -> Bool {
+    func append(
+        _ data: Data,
+        frameSize: Int,
+        sampleRate: Double = 16_000,
+        frameFormat: ATVVFrameFormat? = nil,
+        gainDB: Double,
+        onDecoded: @escaping @MainActor @Sendable ([Int16]) -> Void
+    ) -> Bool {
         guard !data.isEmpty else { return true }
         lock.lock()
         guard active, data.count <= maximumPendingBytes - pendingBytes else { lock.unlock(); return false }
@@ -119,7 +132,13 @@ final class BluetoothAudioPipeline: @unchecked Sendable {
         lock.unlock()
         queue.async { [self] in
             guard isCurrent(token) else { return }
-            let batches = decoder.append(data, frameSize: frameSize, gainDB: gainDB)
+            let batches = decoder.append(
+                data,
+                frameSize: frameSize,
+                sampleRate: sampleRate,
+                frameFormat: frameFormat,
+                gainDB: gainDB
+            )
             if batches.isEmpty {
                 lock.withLock {
                     if generation == token {

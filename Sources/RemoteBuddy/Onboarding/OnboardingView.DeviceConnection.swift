@@ -274,7 +274,8 @@ extension OnboardingView {
                    selectedControlConnected,
                    let profile = settings.selectedRemoteProfile,
                    profile.model.isGoogleRemote,
-                   profile.hidFingerprint == nil {
+                   profile.hidFingerprint == nil,
+                   profile.bluetoothIdentifier == nil {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .top, spacing: 6) {
                             Image(systemName: "exclamationmark.triangle.fill")

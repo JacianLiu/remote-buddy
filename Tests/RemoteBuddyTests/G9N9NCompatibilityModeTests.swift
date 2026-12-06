@@ -323,8 +323,9 @@ struct G9N9NCompatibilityModeTests {
             ) == .drop(reason: "native_full_mode")
         )
 
-        // Unbound profile (no hidFingerprint) is excluded from target peripherals and dropped instead of guessing discoveryHIDMonitor.
-        let unboundA = RemoteDeviceProfile(
+        // BLE-only profile without hidFingerprint IS included in target peripherals when bluetoothIdentifier is set,
+        // routes to a dedicated btleLogMonitor when available, and drops instead of guessing discoveryHIDMonitor when absent.
+        let bleOnlyA = RemoteDeviceProfile(
             id: logID,
             model: .chromecastVoiceRemote,
             bluetoothIdentifier: logBLE,
@@ -332,7 +333,7 @@ struct G9N9NCompatibilityModeTests {
             hidInputMode: .bluetoothLogRecovery,
             mappings: AppSettings.defaultMappings(for: .chromecastVoiceRemote)
         )
-        let unboundB = RemoteDeviceProfile(
+        let bleOnlyB = RemoteDeviceProfile(
             id: secondUnboundID,
             model: .chromecastVoiceRemote,
             bluetoothIdentifier: secondBLE,
@@ -340,19 +341,28 @@ struct G9N9NCompatibilityModeTests {
             hidInputMode: nil,
             mappings: AppSettings.defaultMappings(for: .chromecastVoiceRemote)
         )
+        let missingBLE = RemoteDeviceProfile(
+            id: UUID(),
+            model: .chromecastVoiceRemote,
+            bluetoothIdentifier: nil,
+            hidFingerprint: nil,
+            hidInputMode: .bluetoothLogRecovery,
+            mappings: AppSettings.defaultMappings(for: .chromecastVoiceRemote)
+        )
         #expect(
             BridgeAppModel.btleLogRecoveryTargetPeripherals(
-                profiles: [unboundA],
+                profiles: [bleOnlyA, missingBLE],
                 isOnboardingComplete: false,
                 onboardingControlSource: .chromecastRemote,
                 selectedProfileID: logID
-            ).isEmpty
+            ) == [logBLE]
         )
         #expect(
             BridgeAppModel.resolveBTLEServerLogDispatchTarget(
                 peripheral: logBLE,
-                profiles: [unboundA, unboundB],
+                profiles: [bleOnlyA, bleOnlyB],
                 boundMonitorFingerprints: [],
+                btleLogMonitorProfileIDs: [],
                 isOnboardingComplete: false,
                 onboardingControlSource: .chromecastRemote,
                 selectedProfileID: logID
@@ -361,12 +371,13 @@ struct G9N9NCompatibilityModeTests {
         #expect(
             BridgeAppModel.resolveBTLEServerLogDispatchTarget(
                 peripheral: logBLE,
-                profiles: [unboundA],
+                profiles: [bleOnlyA, bleOnlyB],
                 boundMonitorFingerprints: [],
+                btleLogMonitorProfileIDs: [logID],
                 isOnboardingComplete: false,
                 onboardingControlSource: .chromecastRemote,
                 selectedProfileID: logID
-            ) == .drop(reason: "unbound_hid_profile")
+            ) == .btleLogMonitor(profileID: logID, model: .chromecastVoiceRemote)
         )
 
         // HIDRemoteMonitor candidate resolution: unambiguous vs multi-device ambiguity vs deduplicating same fingerprint.

@@ -62,7 +62,7 @@
 "connection.error.voice_service_timeout" = "连接遥控器蓝牙语音服务超时，请按一下遥控器唤醒后重试";
 "connection.error.invalid_voice_response" = "遥控器返回了无效的语音能力响应";
 "connection.error.unsupported_16khz_codec" = "遥控器未提供受支持的 16 kHz 语音编码";
-"connection.error.unsupported_8khz_codec" = "遥控器切换到了不受支持的 8 kHz 语音编码";
+"connection.error.unsupported_codec" = "遥控器切换到了不受支持的语音编码";
 "bluetooth.status.off" = "蓝牙已关闭";
 "bluetooth.status.permission_denied" = "未获得蓝牙权限";
 "bluetooth.status.unsupported" = "此 Mac 不支持低功耗蓝牙";
@@ -1515,7 +1515,7 @@
 "new_remote_probe.buttons.freeform.waiting" = "请直接按下遥控器上的该按键，再在下方输入文字描述：";
 "new_remote_probe.buttons.freeform.placeholder" = "输入此按键的文字描述，例如：星号自定义键 / YouTube / 信源键";
 "new_remote_probe.voice.instructions" = "请依次完成下方三项测试，帮助我们判断该遥控器是否支持点按模式、长按模式以及由电脑软件端主动开麦。";
-"new_remote_probe.voice.privacy_note" = "隐私说明：仅记录控制指令与音频包数量/长度/时长等协议统计，不保存任何录音或转写文本。";
+"new_remote_probe.voice.privacy_note" = "隐私说明：仅记录控制指令、包长/时间戳，以及每次测试前约 640 字节（约 3–5 帧协议帧）的原始十六进制样本用于核对帧头与编码格式；不保存完整录音或任何转写文本。";
 "new_remote_probe.voice.start" = "开始测试";
 "new_remote_probe.voice.retest" = "重新测试";
 "new_remote_probe.voice.stop" = "停止测试";
