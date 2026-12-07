@@ -75,6 +75,7 @@ final class AppSettings: ObservableObject {
         static let firstUseEvents = "onboarding.diagnostics.events"
         static let firstUseStepStartedAt = "onboarding.diagnostics.stepStartedAt"
         static let firstUseLastSignature = "onboarding.diagnostics.lastSignature"
+        static let persistenceFailureNoticeDismissed = "persistenceFailureNoticeDismissed"
     }
 
     private static var allApplicationIntegrationIdentifiers: Set<String> {
@@ -465,14 +466,22 @@ final class AppSettings: ObservableObject {
         onboardingCompletedVersion >= Self.currentOnboardingVersion
     }
 
-    /// Keys whose stored data existed but could not be decoded on the last load. The raw
-    /// bytes are preserved under "<key>.corrupt" so a reset is recoverable and visible
-    /// instead of looking like a first run.
+    /// Keys whose stored data existed but could not be decoded on the last load. Unreadable
+    /// entries are discarded immediately and only tracked here for runtime diagnostics.
     @Published private(set) var corruptedSettingKeys: [String] = []
 
     /// Storage keys whose latest JSON encoding attempt failed. Surfaced inline in Settings
     /// and cleared once a subsequent save for that key succeeds.
     @Published private(set) var persistenceFailedSettingKeys: [String] = []
+
+    /// Set when the user closes the inline save-failure notice; persisted so it never reappears.
+    @Published private(set) var persistenceFailureNoticeDismissed: Bool
+
+    func dismissPersistenceFailureNotice() {
+        persistenceFailureNoticeDismissed = true
+        defaults.set(true, forKey: Keys.persistenceFailureNoticeDismissed)
+        persistenceFailedSettingKeys.removeAll()
+    }
 
     func recordPersistenceFailure(forKey key: String) {
         if !persistenceFailedSettingKeys.contains(key) {
@@ -484,8 +493,7 @@ final class AppSettings: ObservableObject {
         persistenceFailedSettingKeys.removeAll { $0 == key }
     }
 
-    /// Splits "never saved" from "saved but unreadable". Only the latter is a fault, and
-    /// silently treating it as a first run is what let user configuration disappear.
+    /// Discards unreadable stored data and logs the failure category so defaults recover cleanly.
     /// Static because callers run inside `init` before the instance is fully formed.
     private static func decodeSetting<T: Decodable>(
         _ type: T.Type,
@@ -497,7 +505,6 @@ final class AppSettings: ObservableObject {
         do {
             return try JSONDecoder().decode(type, from: data)
         } catch {
-            defaults.set(data, forKey: "\(key).corrupt")
             defaults.removeObject(forKey: key)
             corrupted.append(key)
             AppLogger.shared.write(
@@ -539,6 +546,7 @@ final class AppSettings: ObservableObject {
         enabledApplicationIntegrations = Self.allApplicationIntegrationIdentifiers.subtracting(disabled)
         var corruptedKeys: [String] = []
         self.defaults = defaults
+        persistenceFailureNoticeDismissed = defaults.bool(forKey: Keys.persistenceFailureNoticeDismissed)
         Self.discardInterruptedOnboardingTrial(in: defaults)
         remoteDeviceProfiles = []
         selectedRemoteProfileID = nil

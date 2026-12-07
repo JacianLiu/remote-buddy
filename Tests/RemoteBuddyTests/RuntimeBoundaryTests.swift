@@ -76,24 +76,24 @@ struct RuntimeBoundaryTests {
         #expect(settings.configuredBaseAction(for: .right, trigger: trigger, profileID: nil).action == .commandPaste)
     }
 
-    @Test func corruptedMappingsAreReportedAndPreservedWhileDefaultsRecover() {
+    @Test func corruptedMappingsAreDiscardedWhileDefaultsRecover() {
         let defaults = values()
         let corrupt = Data("not json".utf8)
         defaults.set(corrupt, forKey: "buttonMappings")
         let settings = AppSettings(defaults: defaults)
         #expect(settings.corruptedSettingKeys.contains("buttonMappings"))
-        #expect(defaults.data(forKey: "buttonMappings.corrupt") == corrupt)
+        #expect(defaults.data(forKey: "buttonMappings.corrupt") == nil)
         #expect(settings.action(for: .right) == .arrowRight)
         #expect(defaults.data(forKey: "buttonMappings") == nil)
         let coldStart = AppSettings(defaults: defaults)
         #expect(!coldStart.corruptedSettingKeys.contains("buttonMappings"))
         #expect(coldStart.action(for: .right) == .arrowRight)
-        #expect(defaults.data(forKey: "buttonMappings.corrupt") == corrupt)
+        #expect(defaults.data(forKey: "buttonMappings.corrupt") == nil)
         settings.setAction(.commandCopy, for: .right)
         let recovered = AppSettings(defaults: defaults)
         #expect(!recovered.corruptedSettingKeys.contains("buttonMappings"))
         #expect(recovered.action(for: .right) == .commandCopy)
-        #expect(defaults.data(forKey: "buttonMappings.corrupt") == corrupt)
+        #expect(defaults.data(forKey: "buttonMappings.corrupt") == nil)
     }
 
     @Test func encodingPersistenceFailureSurfacesNoticeAndClearsOnSuccessfulSave() {
@@ -111,8 +111,9 @@ struct RuntimeBoundaryTests {
         let english = LocalizationSnapshot(language: .english)
         settings.encodeAndSave(UnencodableValue(), forKey: AppSettings.Keys.buttonMappings)
         #expect(settings.persistenceFailedSettingKeys == [AppSettings.Keys.buttonMappings])
-        let notice = PersistenceFailureNotice.summary(
+        let notice = PersistenceFailureNotice.visibleSummary(
             for: settings.persistenceFailedSettingKeys,
+            dismissed: settings.persistenceFailureNoticeDismissed,
             localize: { english.text($0) }
         )
         #expect(notice?.contains("remote button mappings") == true)
@@ -120,8 +121,62 @@ struct RuntimeBoundaryTests {
         settings.setAction(.commandCopy, for: .right)
         #expect(settings.persistenceFailedSettingKeys.isEmpty)
         #expect(
-            PersistenceFailureNotice.summary(
+            PersistenceFailureNotice.visibleSummary(
                 for: settings.persistenceFailedSettingKeys,
+                dismissed: settings.persistenceFailureNoticeDismissed,
+                localize: { english.text($0) }
+            ) == nil
+        )
+    }
+
+    @Test func dismissedPersistenceFailureNoticeNeverReappears() {
+        struct UnencodableValue: Encodable {
+            struct MarkerError: Error {}
+            func encode(to encoder: Encoder) throws {
+                throw MarkerError()
+            }
+        }
+
+        let defaults = values()
+        let settings = AppSettings(defaults: defaults)
+        let english = LocalizationSnapshot(language: .english)
+
+        settings.encodeAndSave(UnencodableValue(), forKey: AppSettings.Keys.buttonMappings)
+        #expect(
+            PersistenceFailureNotice.visibleSummary(
+                for: settings.persistenceFailedSettingKeys,
+                dismissed: settings.persistenceFailureNoticeDismissed,
+                localize: { english.text($0) }
+            ) != nil
+        )
+
+        settings.dismissPersistenceFailureNotice()
+        #expect(settings.persistenceFailureNoticeDismissed)
+        #expect(settings.persistenceFailedSettingKeys.isEmpty)
+        #expect(
+            PersistenceFailureNotice.visibleSummary(
+                for: settings.persistenceFailedSettingKeys,
+                dismissed: settings.persistenceFailureNoticeDismissed,
+                localize: { english.text($0) }
+            ) == nil
+        )
+
+        settings.encodeAndSave(UnencodableValue(), forKey: AppSettings.Keys.buttonMappings)
+        #expect(
+            PersistenceFailureNotice.visibleSummary(
+                for: settings.persistenceFailedSettingKeys,
+                dismissed: settings.persistenceFailureNoticeDismissed,
+                localize: { english.text($0) }
+            ) == nil
+        )
+
+        let relaunched = AppSettings(defaults: defaults)
+        #expect(relaunched.persistenceFailureNoticeDismissed)
+        relaunched.encodeAndSave(UnencodableValue(), forKey: AppSettings.Keys.buttonMappings)
+        #expect(
+            PersistenceFailureNotice.visibleSummary(
+                for: relaunched.persistenceFailedSettingKeys,
+                dismissed: relaunched.persistenceFailureNoticeDismissed,
                 localize: { english.text($0) }
             ) == nil
         )

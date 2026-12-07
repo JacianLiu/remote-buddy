@@ -158,7 +158,6 @@ extension SettingsView {
                             Color.clear
                                 .frame(height: 0)
                                 .id("mapping-page-top")
-                            corruptedSettingsBanner
                             persistenceFailureBanner
 
                             mappingApplicationScopeBar
@@ -211,36 +210,18 @@ extension SettingsView {
         }
     }
 
-    /// Inline on purpose: a sheet or alert here would be dismissed once and never seen again,
-    /// and the repository's interface rules keep page-level notices flat inside the page.
-    /// Renders nothing at all when no key failed to decode, so a healthy launch keeps its layout.
-    @ViewBuilder
-    private var corruptedSettingsBanner: some View {
-        if let summary = CorruptedSettingsNotice.summary(
-            for: settings.corruptedSettingKeys,
-            localize: localization.text
-        ) {
-            settingsNoticeBanner(
-                titleKey: CorruptedSettingsNotice.titleKey,
-                summary: summary,
-                detailKeys: [
-                    CorruptedSettingsNotice.recoveryKey,
-                    CorruptedSettingsNotice.nextStepKey,
-                ]
-            )
-        }
-    }
-
     @ViewBuilder
     private var persistenceFailureBanner: some View {
-        if let summary = PersistenceFailureNotice.summary(
+        if let summary = PersistenceFailureNotice.visibleSummary(
             for: settings.persistenceFailedSettingKeys,
+            dismissed: settings.persistenceFailureNoticeDismissed,
             localize: localization.text
         ) {
             settingsNoticeBanner(
                 titleKey: PersistenceFailureNotice.titleKey,
                 summary: summary,
-                detailKeys: [PersistenceFailureNotice.detailKey]
+                detailKeys: [PersistenceFailureNotice.detailKey],
+                onDismiss: { settings.dismissPersistenceFailureNotice() }
             )
         }
     }
@@ -248,7 +229,8 @@ extension SettingsView {
     private func settingsNoticeBanner(
         titleKey: String,
         summary: String,
-        detailKeys: [String]
+        detailKeys: [String],
+        onDismiss: @escaping () -> Void
     ) -> some View {
         GlassPanel {
             HStack(alignment: .top, spacing: 11) {
@@ -269,6 +251,16 @@ extension SettingsView {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(localization.text("notice.accessibility.dismiss"))
+                .accessibilityIdentifier("settings.notice.dismiss")
             }
         }
     }

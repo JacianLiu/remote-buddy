@@ -272,7 +272,7 @@ struct ApplicationButtonProfileTests {
         #expect(settings.configuredAction(for: .up, trigger: .doubleClick, profileID: remoteID).action == .escape)
     }
 
-    @Test func partialAndCorruptedJSONHandlingSurfacesNotice() throws {
+    @Test func partialAndCorruptedJSONHandlingDiscardsCorruptDataAndFallsBack() throws {
         let minimalJSON = #"{"com.openai.codex":{"name":"Codex"}}"#
         let decoded = try JSONDecoder().decode([String: ApplicationButtonProfile].self, from: Data(minimalJSON.utf8))
         #expect(decoded[codex]?.name == "Codex")
@@ -283,8 +283,10 @@ struct ApplicationButtonProfileTests {
 
         let settings = AppSettings(defaults: defaults)
         #expect(settings.corruptedSettingKeys.contains(AppSettings.Keys.buttonMappings))
-        #expect(CorruptedSettingsNotice.affectedItemKeys(for: settings.corruptedSettingKeys)
-            == [CorruptedSettingsNotice.buttonMappingItemKey])
+        #expect(defaults.data(forKey: AppSettings.Keys.buttonMappings) == nil)
+        #expect(defaults.data(forKey: "\(AppSettings.Keys.buttonMappings).corrupt") == nil)
+        #expect(PersistenceFailureNotice.affectedItemKeys(for: [AppSettings.Keys.buttonMappings])
+            == [PersistenceFailureNotice.buttonMappingItemKey])
     }
 
     @Test func mappingEditingHelpersAddClearResetOrderAndParseAppIdentity() throws {
