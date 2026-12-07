@@ -528,8 +528,8 @@ private struct OnboardingInputMethodGuideView<StepContent: View>: View {
             HStack(alignment: .center, spacing: 8) {
                 Group {
                     if isViewed {
-                        Image(systemName: "eye")
-                            .font(.system(size: 11, weight: .bold))
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 12, weight: .bold))
                     } else {
                         Text("\(index + 1)")
                             .font(.system(size: 12, weight: .bold))
@@ -537,10 +537,15 @@ private struct OnboardingInputMethodGuideView<StepContent: View>: View {
                 }
                 .frame(width: 22, height: 22)
                 .background(
-                    isSelected ? Color.accentColor : Color.primary.opacity(0.08),
+                    isViewed
+                        ? Color.green.opacity(0.16)
+                        : isSelected ? Color.accentColor : Color.primary.opacity(0.08),
                     in: Circle()
                 )
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .foregroundStyle(
+                    isViewed ? Color.green : isSelected ? Color.white : Color.primary
+                )
+                .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: stepTitle(step.titleKey))

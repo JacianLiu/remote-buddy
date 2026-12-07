@@ -83,12 +83,28 @@ extension OnboardingView {
                hint != "onboarding.voice_tool.tap_required",
                hint != "onboarding.voice_tool.hold_required",
                hint != "onboarding.voice_tool.trigger_incompatible" {
-                Text(verbatim: localization.text(hint))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 14)
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(verbatim: localization.text(hint))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if hint == "onboarding.voice_tool.guide.continue_hint" {
+                        let progress = inputMethodGuideProgress
+                        Text(LocalizedMessage("onboarding.voice_tool.guide.progress", arguments: [
+                            "\(progress.viewed)", "\(progress.total)"
+                        ]).text(using: localization))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Color.accentColor.opacity(0.12), in: Capsule())
+                            .fixedSize()
+                            .accessibilityIdentifier("onboarding.guide.progress")
+                    }
+                }
+                .padding(.top, 14)
             }
 
             HStack(alignment: .center, spacing: 16) {

@@ -165,6 +165,45 @@ struct VoiceTriggerConfigurationTests {
         }
     }
 
+    @Test func guideProgressCountsViewedStepsAndFormatsInBothLanguages() throws {
+        try withSettings { settings, _ in
+            settings.setOnboardingControlSource(.xiaomiRemote)
+            settings.setOnboardingVoiceTool(.weixin)
+            settings.setOnboardingStep(.voiceTool)
+            settings.selectOnboardingVoiceTrigger(.rightOption)
+            let view = OnboardingView(model: BridgeAppModel(settings: settings, initialAudioDevices: []),
+                voiceToolAvailabilityOverride: [.weixin: .available], permissionOverrides: .allGranted)
+            let ids = view.inputMethodGuideSteps(for: .weixin).map(\.id)
+            #expect(view.inputMethodGuideProgress(for: []).viewed == 0)
+            #expect(view.inputMethodGuideProgress(for: []).total == ids.count)
+
+            let partial = Set(ids.prefix(1))
+            let progress = view.inputMethodGuideProgress(for: partial)
+            #expect(progress.viewed == 1)
+            #expect(progress.total == ids.count)
+
+            // Unknown IDs must not inflate the viewed count.
+            let unknownOnly = view.inputMethodGuideProgress(for: Set([99]))
+            #expect(unknownOnly.viewed == 0)
+            #expect(unknownOnly.total == ids.count)
+            #expect(!view.hasViewedInputMethodGuideSteps(Set([99])))
+
+            let localization = LocalizationStore(settings: AppSettings(defaults: EphemeralUserDefaults()))
+            localization.select(.simplifiedChinese)
+            let zhText = LocalizedMessage("onboarding.voice_tool.guide.progress",
+                arguments: ["\(progress.viewed)", "\(progress.total)"]).text(using: localization)
+            #expect(zhText == "已查看 1 / 共 \(ids.count) 项")
+            localization.select(.english)
+            let enText = LocalizedMessage("onboarding.voice_tool.guide.progress",
+                arguments: ["\(progress.viewed)", "\(progress.total)"]).text(using: localization)
+            #expect(enText == "1 of \(ids.count) viewed")
+
+            let all = view.inputMethodGuideProgress(for: Set(ids))
+            #expect(all.viewed == all.total)
+            #expect(view.hasViewedInputMethodGuideSteps(Set(ids)))
+        }
+    }
+
     @Test func correctingDictationTriggerChangesOnlyTheCandidateAndStillRequiresTesting() throws {
         try withSettings { settings, defaults in
             settings.voiceKeyMode = .rightOption

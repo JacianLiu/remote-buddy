@@ -639,6 +639,7 @@
 "onboarding.voice_tool.guide.title" = "按图完成语音工具设置";
 "onboarding.voice_tool.guide.detail" = "只显示当前工具需要的设置；遥控搭子不会自动修改第三方工具。";
 "onboarding.voice_tool.guide.continue_hint" = "请先查看右侧的每一个设置步骤，再继续。";
+"onboarding.voice_tool.guide.progress" = "已查看 %1$@ / 共 %2$@ 项";
 "onboarding.voice_tool.guide.microphone_hint" = "请在第 3 个步骤中确认输入工具的麦克风选择，再继续。";
 "onboarding.voice_tool.guide.microphone_detail" = "在%@的语音输入设置中，优先选「自动检测」或「自动选择」；没有自动选项时，选 “%@”。";
 "onboarding.voice_tool.guide.match_shortcut" = "热键：%@ · 模式：%@";
@@ -1220,8 +1221,6 @@
 "remote.remove.confirm_detail" = "将删除“%@”及其在遥控搭子中的按键设置和增益，并停止自动连接。不会删除 macOS 蓝牙配对；使用“添加设备”时，之前删除的设备可能再次被发现。";
 
 "onboarding.action.skip" = "跳过设置";
-
-"common.action.quitting" = "正在退出…";
 
 "common_phrases.restore_clipboard" = "恢复原剪贴板";
 "common_phrases.clipboard_restored" = "已恢复原剪贴板。";

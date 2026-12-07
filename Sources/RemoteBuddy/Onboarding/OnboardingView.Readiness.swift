@@ -112,6 +112,16 @@ extension OnboardingView {
         return !steps.isEmpty && steps.allSatisfy { viewed.contains($0.id) }
     }
 
+    /// How many of the selected tool's guide steps have been opened, and how many exist.
+    var inputMethodGuideProgress: (viewed: Int, total: Int) {
+        inputMethodGuideProgress(for: viewedInputMethodGuideSteps)
+    }
+
+    func inputMethodGuideProgress(for viewed: Set<Int>) -> (viewed: Int, total: Int) {
+        let steps = inputMethodGuideSteps(for: settings.onboardingVoiceTool)
+        return (steps.filter { viewed.contains($0.id) }.count, steps.count)
+    }
+
     var effectivePreferredGesture: VoiceGestureMode {
         settings.onboardingPreferredGesture ?? proposedPairingPlan?.binding.gestureMode ?? .hold
     }
