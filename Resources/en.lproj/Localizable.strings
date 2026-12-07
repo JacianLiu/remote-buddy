@@ -231,7 +231,8 @@
 "open_url.placeholder" = "https://example.com or shortcuts://run-shortcut?name=MyShortcut";
 "open_url.help" = "Supports web URLs (https://) and app schemes such as shortcuts://run-shortcut?name=..., letting you run Apple Shortcuts for safe multi-step workflows.";
 "open_url.invalid_hint" = "Enter a valid URL or app scheme (such as https://... or shortcuts://...). Local file:// and script schemes are blocked.";
-"open_url.shortcuts_template" = "Use Shortcuts Template";
+"open_url.shortcuts_name_placeholder" = "Shortcut name (e.g. Morning Brief)";
+"open_url.shortcuts_generate" = "Generate from Shortcut Name";
 "open_url.not_configured" = "No URL set";
 "open_url.test" = "Test Open";
 "open_url.test_failed" = "macOS could not open this URL. Check the URL or scheme spelling and verify the target app is installed.";

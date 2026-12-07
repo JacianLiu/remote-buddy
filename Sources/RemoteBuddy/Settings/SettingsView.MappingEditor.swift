@@ -141,6 +141,130 @@ private struct MappingActionTileSurface: ViewModifier {
     }
 }
 
+/// URL editor for `openURL`. Owns its shortcut-name draft locally so the draft
+/// cannot leak between remotes, app scopes, buttons, or triggers.
+private struct InlineURLEditor: View {
+    @EnvironmentObject private var localization: LocalizationStore
+
+    let button: RemoteButton
+    let trigger: ButtonTrigger
+    let configured: ConfiguredButtonAction
+    @Binding var openURLTestFeedback: OpenURLTestFeedback?
+    let setURLString: (String?) -> Void
+
+    @State private var shortcutNameDraft: String
+
+    init(
+        button: RemoteButton,
+        trigger: ButtonTrigger,
+        configured: ConfiguredButtonAction,
+        openURLTestFeedback: Binding<OpenURLTestFeedback?>,
+        setURLString: @escaping (String?) -> Void
+    ) {
+        self.button = button
+        self.trigger = trigger
+        self.configured = configured
+        self._openURLTestFeedback = openURLTestFeedback
+        self.setURLString = setURLString
+        _shortcutNameDraft = State(
+            initialValue: CustomActionURLPolicy.shortcutName(from: configured.urlString) ?? ""
+        )
+    }
+
+    var body: some View {
+        let rawInput = configured.urlString ?? ""
+        let trimmed = CustomActionURLPolicy.normalizedInput(rawInput)
+        let validatedURL = CustomActionURLPolicy.validatedURL(from: rawInput)
+        let generatedURL = CustomActionURLPolicy.shortcutsRunURL(name: shortcutNameDraft)
+
+        VStack(alignment: .leading, spacing: 10) {
+            Text(localization.text("open_url.input_title"))
+                .font(.system(size: 14, weight: .semibold))
+
+            TextField(
+                localization.text("open_url.placeholder"),
+                text: Binding(
+                    get: { configured.urlString ?? "" },
+                    set: { setURLString($0) }
+                )
+            )
+            .textFieldStyle(.roundedBorder)
+            .font(.system(size: 13))
+            .accessibilityIdentifier("button-mapping.open-url-field")
+
+            if trimmed != nil && validatedURL == nil {
+                Label(localization.text("open_url.invalid_hint"), systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if openURLTestFeedback?.button == button,
+                      openURLTestFeedback?.trigger == trigger,
+                      openURLTestFeedback?.urlString == rawInput,
+                      openURLTestFeedback?.succeeded == false {
+                Label(localization.text("open_url.test_failed"), systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(localization.text("open_url.help"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 8) {
+                TextField(localization.text("open_url.shortcuts_name_placeholder"), text: $shortcutNameDraft)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 12))
+                    .accessibilityIdentifier("button-mapping.shortcuts-name-field")
+                    .onSubmit { apply(generatedURL) }
+
+                Button(localization.text("open_url.shortcuts_generate")) {
+                    apply(generatedURL)
+                }
+                .compatibilityButtonStyle(.standard)
+                .disabled(generatedURL == nil)
+            }
+
+            HStack(spacing: 8) {
+                Spacer()
+
+                Button(localization.text("common.action.clear")) {
+                    openURLTestFeedback = nil
+                    shortcutNameDraft = ""
+                    setURLString(nil)
+                }
+                .compatibilityButtonStyle(.standard)
+                .disabled(trimmed == nil)
+
+                Button(localization.text("open_url.test")) {
+                    let succeeded = KeyboardInjector.send(.openURL, urlString: configured.urlString)
+                    openURLTestFeedback = OpenURLTestFeedback(
+                        button: button,
+                        trigger: trigger,
+                        urlString: rawInput,
+                        succeeded: succeeded
+                    )
+                }
+                .compatibilityButtonStyle(.prominent)
+                .disabled(validatedURL == nil)
+            }
+        }
+        .padding(12)
+        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
+        .onChange(of: configured.urlString) { _, newValue in
+            let decoded = CustomActionURLPolicy.shortcutName(from: newValue) ?? ""
+            if decoded != shortcutNameDraft { shortcutNameDraft = decoded }
+        }
+    }
+
+    private func apply(_ url: URL?) {
+        guard let url else { return }
+        openURLTestFeedback = nil
+        setURLString(url.absoluteString)
+    }
+}
+
 extension SettingsView {
     func mappingTriggerEditor(
         _ button: RemoteButton,
@@ -547,75 +671,18 @@ extension SettingsView {
         trigger: ButtonTrigger,
         configured: ConfiguredButtonAction
     ) -> some View {
-        let rawInput = configured.urlString ?? ""
-        let trimmed = CustomActionURLPolicy.normalizedInput(rawInput)
-        let validatedURL = CustomActionURLPolicy.validatedURL(from: rawInput)
-        VStack(alignment: .leading, spacing: 10) {
-            Text(localization.text("open_url.input_title"))
-                .font(.system(size: 14, weight: .semibold))
-
-            TextField(
-                localization.text("open_url.placeholder"),
-                text: Binding(
-                    get: { configured.urlString ?? "" },
-                    set: { setMappingURLString($0, for: button, trigger: trigger) }
-                )
-            )
-            .textFieldStyle(.roundedBorder)
-            .font(.system(size: 13))
-            .accessibilityIdentifier("button-mapping.open-url-field")
-
-            if trimmed != nil && validatedURL == nil {
-                Label(localization.text("open_url.invalid_hint"), systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else if openURLTestFeedback?.button == button,
-                      openURLTestFeedback?.trigger == trigger,
-                      openURLTestFeedback?.urlString == rawInput,
-                      openURLTestFeedback?.succeeded == false {
-                Label(localization.text("open_url.test_failed"), systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text(localization.text("open_url.help"))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            HStack(spacing: 8) {
-                Button(localization.text("open_url.shortcuts_template")) {
-                    openURLTestFeedback = nil
-                    setMappingURLString("shortcuts://run-shortcut?name=", for: button, trigger: trigger)
-                }
-                .compatibilityButtonStyle(.standard)
-
-                Spacer()
-
-                Button(localization.text("common.action.clear")) {
-                    openURLTestFeedback = nil
-                    setMappingURLString(nil, for: button, trigger: trigger)
-                }
-                .compatibilityButtonStyle(.standard)
-                .disabled(trimmed == nil)
-
-                Button(localization.text("open_url.test")) {
-                    let succeeded = KeyboardInjector.send(.openURL, urlString: configured.urlString)
-                    openURLTestFeedback = OpenURLTestFeedback(
-                        button: button,
-                        trigger: trigger,
-                        urlString: rawInput,
-                        succeeded: succeeded
-                    )
-                }
-                .compatibilityButtonStyle(.prominent)
-                .disabled(validatedURL == nil)
-            }
-        }
-        .padding(12)
-        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
+        InlineURLEditor(
+            button: button,
+            trigger: trigger,
+            configured: configured,
+            openURLTestFeedback: $openURLTestFeedback,
+            setURLString: { setMappingURLString($0, for: button, trigger: trigger) }
+        )
+        .id(
+            "\(settings.selectedRemoteProfileID?.uuidString ?? "none")|" +
+            "\(editingApplicationBundleID ?? "none")|" +
+            "\(button.rawValue)|\(trigger.rawValue)"
+        )
     }
 
     @ViewBuilder

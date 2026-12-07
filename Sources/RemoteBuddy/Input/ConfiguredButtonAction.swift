@@ -124,6 +124,31 @@ enum CustomActionURLPolicy {
         return url
     }
 
+    /// Builds a `shortcuts://run-shortcut` URL from a plain shortcut name.
+    /// `URLComponents` performs the percent encoding so names with spaces,
+    /// Chinese characters, or query delimiters survive the round trip.
+    static func shortcutsRunURL(name raw: String?) -> URL? {
+        guard let trimmed = normalizedInput(raw) else { return nil }
+        var components = URLComponents()
+        components.scheme = "shortcuts"
+        components.host = "run-shortcut"
+        components.queryItems = [URLQueryItem(name: "name", value: trimmed)]
+        return components.url
+    }
+
+    /// Decodes a shortcut name from a validated `shortcuts://run-shortcut` URL.
+    /// Used to keep the editor's name draft in sync with external URL changes.
+    static func shortcutName(from raw: String?) -> String? {
+        guard let url = validatedURL(from: raw),
+              url.scheme?.lowercased() == "shortcuts",
+              url.host?.lowercased() == "run-shortcut",
+              let name = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                  .queryItems?.first(where: { $0.name == "name" })?.value,
+              !name.isEmpty
+        else { return nil }
+        return name
+    }
+
     static func summaryLabel(for raw: String?) -> String? {
         guard let url = validatedURL(from: raw) else {
             return normalizedInput(raw)

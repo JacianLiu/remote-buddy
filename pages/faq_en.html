@@ -311,11 +311,11 @@
           <li><strong>Basic Keys:</strong> Frequent editing and navigation shortcuts such as Return, Send (<code>⌘↩</code>), Shift+Return, Copy/Paste, Undo, cursor arrows, and scrolling.</li>
           <li><strong>System &amp; Media:</strong> App Switcher (<code>⌘Tab</code>), Mission Control, Spotlight, Play/Pause, Next/Previous Track, system volume and display brightness controls, or disabling unused keys.</li>
           <li><strong>Open an App:</strong> Pick built-in preset apps (Chrome, WeChat, Cursor, ChatGPT, Claude, Terminal, etc.) or select <strong>Open Custom App</strong> to pick any app installed on your Mac: with optional auto-focus via an app shortcut or saved Accessibility input field.</li>
-          <li><strong>Common Phrases:</strong> Open the floating phrase panel to paste frequent snippets, prompts, or commands in one click.</li>
+          <li><strong>Common Phrases:</strong> Open the floating phrase panel to paste frequent snippets, prompts, or commands in one click, or choose <strong>"Insert Phrase Directly"</strong> to write a fixed text snippet straight at the cursor without opening the panel.</li>
           <li><strong>Custom Actions:</strong>
             <ul>
               <li><strong>Custom Shortcut:</strong> Record any custom keystroke or multi-modifier keyboard shortcut used by your editor or workflow.</li>
-              <li><strong>Open URL / URL Scheme:</strong> Enter any web link (<code>https://...</code>) or app URL scheme such as Apple Shortcuts (<code>shortcuts://run-shortcut?name=MyShortcut</code>) to launch websites or trigger multi-step workflows safely.</li>
+              <li><strong>Open URL / URL Scheme:</strong> Enter any web link (<code>https://...</code>) or app URL scheme such as Apple Shortcuts (<code>shortcuts://run-shortcut?name=MyShortcut</code>) to launch websites or trigger multi-step workflows safely. The editor includes a shortcut-name field: enter a name and click <strong>Generate from Shortcut Name</strong> to insert a properly URL-encoded link; Chinese text, spaces, and special characters need no manual encoding.</li>
               <li><strong>Temporarily Switch Voice Shortcut:</strong> Use a regular remote button to switch between the original and alternate shortcuts. The voice button sends whichever shortcut is selected. See the <a class="text-link" href="#temporary-voice-shortcut">setup steps and examples</a>.</li>
             </ul>
           </li>
@@ -386,6 +386,9 @@
           <li>In Button Mapping, assign any remote button gesture to the <strong>"Common Phrases"</strong> action.</li>
         </ol>
         <p><strong>Usage &amp; Exclusive Handling:</strong> When the phrases shortcut is pressed, a floating panel appears displaying bound phrases for each key. Remote buttons are exclusively captured by the panel: pressing any assigned button immediately inserts the phrase via simulated <code>Command+V</code> into the active text field. Once dismissed, all buttons instantly resume their standard mapping or passthrough actions.</p>
+        <p><strong>Insert text directly, without the panel:</strong> In <strong>Button Mapping</strong>, switch a trigger to <strong>"Insert Phrase Directly"</strong> and type the text into the inline editor (or fill it from the phrase library; up to 4,000 characters). Pressing that button writes the text at the current cursor immediately, with no floating panel, script, or third-party utility required. Each remote, trigger (single/double/long press), and per-app override can hold different text.</p>
+        <p><strong>Need multi-step scripts?</strong> Use the <strong>Open URL / URL Scheme</strong> action to trigger an Apple Shortcut, which can run a multi-step workflow (including shell script actions) from the Shortcuts app. Remote Buddy does not execute arbitrary local scripts directly and does not collect or upload script contents or results.</p>
+        <p><strong>Input limits:</strong> Text is never written under secure input (such as password fields). If the target is not an editable text field or the cursor target changes, the action is rejected and surfaced in the UI instead of writing to the wrong place.</p>
       </div>
     </details>
   </section>
