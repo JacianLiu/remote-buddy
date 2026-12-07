@@ -18,4 +18,8 @@ enum OnboardingImageCache {
         images.setObject(image, forKey: url as NSURL, cost: max(1, pixels) * 4)
         return image
     }
+
+    static func clear() {
+        images.removeAllObjects()
+    }
 }

@@ -49,6 +49,19 @@ struct AppBrandLogoTests {
         #expect(corner.alphaComponent == 0)
     }
 
+    @Test @MainActor func clearCacheDropsCachedDefaultBrandLogo() {
+        defer { AppBrandLogo.clearCache() }
+
+        let first = AppBrandLogo.image()
+        #expect(AppBrandLogo.image() === first)
+
+        AppBrandLogo.clearCache()
+
+        let reloaded = AppBrandLogo.image()
+        #expect(reloaded !== first)
+        #expect(reloaded.size == first.size)
+    }
+
     @Test @MainActor func fallsBackWhenBrandLogoResourceIsMissing() throws {
         let emptyBundleURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("empty-brand-logo-\(UUID().uuidString).bundle")

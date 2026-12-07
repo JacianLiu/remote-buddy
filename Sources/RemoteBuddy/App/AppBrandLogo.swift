@@ -18,6 +18,11 @@ enum AppBrandLogo {
     }
 
     @MainActor
+    static func clearCache() {
+        cachedImage = nil
+    }
+
+    @MainActor
     static func image(
         in resourceBundle: Bundle,
         fallback: () -> NSImage = {

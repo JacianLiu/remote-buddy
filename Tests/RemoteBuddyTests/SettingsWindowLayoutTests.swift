@@ -84,6 +84,41 @@ struct SettingsWindowLayoutTests {
         #expect(window.contentViewController == nil)
     }
 
+    @Test @MainActor func releasingSettingsWindowControllerClearsWindowImageCaches() throws {
+        _ = NSApplication.shared
+        defer {
+            OnboardingImageCache.clear()
+            AppBrandLogo.clearCache()
+        }
+
+        let logoURL = try #require(
+            RemoteBuddyResourceBundle.mainOrDevelopment.url(
+                forResource: AppBrandLogo.resourceName,
+                withExtension: "png"
+            )
+        )
+        let cachedIllustrationBefore = try #require(OnboardingImageCache.image(at: logoURL))
+        #expect(OnboardingImageCache.image(at: logoURL) === cachedIllustrationBefore)
+        let cachedBrandLogoBefore = AppBrandLogo.image()
+        #expect(AppBrandLogo.image() === cachedBrandLogoBefore)
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        var controller: NSWindowController? = NSWindowController(window: window)
+
+        _ = RemoteBuddyAppDelegate.releaseSettingsWindowController(&controller, window: window)
+
+        let cachedIllustrationAfter = try #require(OnboardingImageCache.image(at: logoURL))
+        #expect(cachedIllustrationAfter !== cachedIllustrationBefore)
+        let cachedBrandLogoAfter = AppBrandLogo.image()
+        #expect(cachedBrandLogoAfter !== cachedBrandLogoBefore)
+    }
+
     @Test @MainActor func generalPreferencesIsolationAllowsSegmentedPickersAndLanguageSwitchRefresh() async throws {
         _ = NSApplication.shared
         let settings = AppSettings(defaults: EphemeralUserDefaults())

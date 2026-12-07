@@ -535,6 +535,8 @@ extension RemoteBuddyAppDelegate {
         controller = nil
         window.delegate = nil
         window.contentViewController = nil
+        OnboardingImageCache.clear()
+        AppBrandLogo.clearCache()
         return closingController
     }
 
