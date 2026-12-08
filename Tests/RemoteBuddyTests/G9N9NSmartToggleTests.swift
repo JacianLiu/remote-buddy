@@ -746,4 +746,147 @@ struct G9N9NSmartToggleTests {
         #expect(!model.isStreaming)
         #expect(keyEdges() == [true, false])
     }
+
+    @Test func startSearchThenAudioStartMeasuresFromActualAudioStartAndReopens() async throws {
+        // 1. Short tap with 400ms BLE RTT: 0x08 at 1_000, 0x04 at 1_400, 0x00 0x02 at 1_900 (500ms audio, 900ms since 0x08).
+        let shortFixture = try makeSmartToggleFixture(voiceButtonMode: .smartToggle)
+        let (shortModel, shortBridge, shortClock, flushShort, _, shortCommands, shortKeyEdges) = shortFixture
+        defer {
+            shortModel.started = false
+            shortBridge.stop()
+        }
+
+        shortBridge.simulateControlPacketForTesting(Data([0x08]))
+        #expect(shortCommands() == [Data([0x0C, 0x00])])
+
+        shortClock.advance(to: 1_400)
+        shortBridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x01]))
+        await flushShort()
+        #expect(shortModel.isStreaming)
+        #expect(shortKeyEdges() == [true])
+
+        shortClock.advance(to: 1_900)
+        shortBridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
+        await flushShort()
+        #expect(shortModel.smartToggle.isAwaitingReopen)
+        #expect(shortCommands() == [Data([0x0C, 0x00]), Data([0x0C, 0x00])])
+
+        shortClock.advance(to: 1_930)
+        shortBridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
+        await flushShort()
+        guard case .handsFreeActive = shortModel.smartToggle.phase else {
+            Issue.record("Expected handsFreeActive phase after 0x08 -> 0x04 short tap reopen")
+            return
+        }
+
+        // 2. Long hold with 400ms BLE RTT: 0x08 at 1_000, 0x04 at 1_400, 0x00 0x02 at 2_150 (750ms audio) -> stops cleanly.
+        let longFixture = try makeSmartToggleFixture(voiceButtonMode: .smartToggle)
+        let (longModel, longBridge, longClock, flushLong, _, longCommands, longKeyEdges) = longFixture
+        defer {
+            longModel.started = false
+            longBridge.stop()
+        }
+
+        longBridge.simulateControlPacketForTesting(Data([0x08]))
+        longClock.advance(to: 1_400)
+        longBridge.simulateControlPacketForTesting(Data([0x04, 0x03, 0x02, 0x01]))
+        await flushLong()
+        longClock.advance(to: 2_150)
+        longBridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
+        await flushLong()
+        #expect(longCommands() == [Data([0x0C, 0x00])])
+        #expect(!longModel.smartToggle.isActive)
+        #expect(!longModel.isStreaming)
+        #expect(longKeyEdges() == [true, false])
+    }
+
+    @Test func directAudioStartA3Firmware260SequenceReopensAndStopsOnSecondPress() async throws {
+        let fixture = try makeSmartToggleFixture(voiceButtonMode: .smartToggle)
+        let (model, bridge, clock, flushAudio, _, writtenCommands, keyEdges) = fixture
+        defer {
+            model.started = false
+            bridge.stop()
+        }
+
+        // Direct AudioStart 04 03 02 5F (no prior 0x08) -> Streaming + PhysicalPressed
+        bridge.simulateControlPacketForTesting(Data([0x04, 0x03, 0x02, 0x5F]))
+        await flushAudio()
+        #expect(model.isStreaming)
+        #expect(model.smartToggle.isActive)
+        #expect(keyEdges() == [true])
+
+        // Quick release at +282ms sends 00 02 -> reopens with MIC_OPEN (0C 00)
+        clock.advance(to: 1_282)
+        bridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
+        await flushAudio()
+        #expect(model.smartToggle.isAwaitingReopen)
+        #expect(writtenCommands() == [Data([0x0C, 0x00])])
+
+        // Remote answers 04 00 02 00 -> enters handsFreeActive
+        clock.advance(to: 1_313)
+        bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
+        await flushAudio()
+        guard case .handsFreeActive = model.smartToggle.phase else {
+            Issue.record("Expected handsFreeActive phase after direct AudioStart reopen")
+            return
+        }
+
+        // Second direct press 04 03 02 60 -> Closing + sends MIC_CLOSE (0D 60) -> 00 02 finishes stop
+        clock.advance(to: 5_000)
+        bridge.simulateControlPacketForTesting(Data([0x04, 0x03, 0x02, 0x60]))
+        guard case .closing = model.smartToggle.phase else {
+            Issue.record("Expected closing phase on second press")
+            return
+        }
+        #expect(writtenCommands() == [Data([0x0C, 0x00]), Data([0x0D, 0x60])])
+
+        clock.advance(to: 5_200)
+        bridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
+        await flushAudio()
+        #expect(!model.smartToggle.isActive)
+        #expect(!model.isStreaming)
+        #expect(keyEdges() == [true, false])
+    }
+
+    @Test func audioStopReason0x00DoesNotReopenWhilePhysicalPressed() async throws {
+        let fixture = try makeSmartToggleFixture(voiceButtonMode: .smartToggle)
+        let (model, bridge, clock, flushAudio, _, writtenCommands, keyEdges) = fixture
+        defer {
+            model.started = false
+            bridge.stop()
+        }
+
+        bridge.simulateControlPacketForTesting(Data([0x04, 0x03, 0x02, 0x5F]))
+        await flushAudio()
+        clock.advance(to: 1_200)
+        bridge.simulateControlPacketForTesting(Data([0x00, 0x00]))
+        await flushAudio()
+
+        #expect(writtenCommands().isEmpty)
+        #expect(!model.smartToggle.isActive)
+        #expect(!model.isStreaming)
+        #expect(keyEdges() == [true, false])
+    }
+
+    @Test func unsolicitedAudioStartInteraction0x00DoesNotArmSmartToggle() async throws {
+        let fixture = try makeSmartToggleFixture(voiceButtonMode: .smartToggle)
+        let (model, bridge, clock, flushAudio, _, writtenCommands, keyEdges) = fixture
+        defer {
+            model.started = false
+            bridge.stop()
+        }
+
+        bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
+        await flushAudio()
+        #expect(model.isStreaming)
+        #expect(!model.smartToggle.isActive)
+
+        clock.advance(to: 1_200)
+        bridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
+        await flushAudio()
+        #expect(writtenCommands().isEmpty)
+        #expect(!model.smartToggle.isActive)
+        #expect(!model.isStreaming)
+        #expect(keyEdges() == [true, false])
+    }
 }

@@ -154,6 +154,7 @@ extension BridgeAppModel {
         }
         let isSmartToggleEligible = !isSmartToggleContinuation &&
             !longRecordingRequested &&
+            bridge.lastVoiceStartIsPhysicalPress &&
             bridge.identifiedModel.map { RemoteCatalog.descriptor(for: $0).supportsSmartToggleVoiceButton } == true &&
             settings.voiceButtonMode(for: profileID) == .smartToggle
         voiceSession.begin(deviceIdentifier: identifier)

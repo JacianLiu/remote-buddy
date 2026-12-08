@@ -204,6 +204,7 @@ extension BluetoothRemoteBridge {
         activeStreamSessionID = nil
         lastVoiceStartAt = nil
         lastVoiceStopAt = nil
+        lastVoiceStartIsPhysicalPress = false
     }
 
     static func controlWriteType(for properties: CBCharacteristicProperties) -> CBCharacteristicWriteType? {
@@ -448,12 +449,16 @@ extension BluetoothRemoteBridge {
             ) {
                 stopStreaming(reason: .sessionReplaced)
             }
+            let initiatedByPhysicalPress = microphoneOpened || incomingInteraction == 0x03
             sessionID = receivedSessionID
             if let explicitSessionID { activeStreamSessionID = explicitSessionID }
-            startStreaming()
+            startStreaming(initiatedByPhysicalPress: initiatedByPhysicalPress)
         case 0x00:
             guard lifecycle.acceptsProtocolData(generation: generation) else { return }
-            handleRemoteStreamStop(reason: .remoteNotification)
+            let stopReason: BluetoothVoiceStopReason = (bytes.count > 1 && bytes[1] == 0x00)
+                ? .localStop
+                : .remoteNotification
+            handleRemoteStreamStop(reason: stopReason)
         case 0x0C:
             guard candidateFamily != .xiaomi, lifecycle.acceptsProtocolData(generation: generation) else { return }
             handleRemoteStreamStop(reason: .remoteMicrophoneRefused)
@@ -525,7 +530,7 @@ extension BluetoothRemoteBridge {
         }
     }
 
-    func startStreaming() {
+    func startStreaming(initiatedByPhysicalPress: Bool = true) {
         guard !systemSuspension.isSuspended || streaming else {
             _ = requestMicrophoneClose()
             return
@@ -551,6 +556,7 @@ extension BluetoothRemoteBridge {
         }) else { return }
         lastVoiceStartAt = capturedStartAt
         lastVoiceStopAt = nil
+        lastVoiceStartIsPhysicalPress = initiatedByPhysicalPress
         lastStopAt = nil
         microphoneOpened = true
         scheduleMicrophoneKeepalive()
@@ -646,7 +652,7 @@ extension BluetoothRemoteBridge {
                 )
                 return
             }
-            startStreaming()
+            startStreaming(initiatedByPhysicalPress: microphoneOpened || capabilities.interaction == 0x03)
             AppLogger.shared.write("ATVV STREAM implicit_audio_race")
         }
 

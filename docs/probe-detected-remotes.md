@@ -10,6 +10,7 @@
 | --- | --- | --- | --- | --- | --- |
 | [#367 — Chromecast Remote](https://github.com/zfdang/remote-buddy/issues/367) | 2026-12-05T10:55:02Z / build 1123 / macOS 15.8.3 arm64 | 广播名 `Chromecast Remote`，`Google Inc.`，`2A24=A0`，固件 `26.2`，硬件 `PVT/MP`，`2A50=18D1:9450 version=0x0110` | captured=11，not_present=1，no_response=0；原生 indexed consumer 格式 | `tap=control_only_no_audio`、`hold=supported`、`host_open=supported`；16 kHz ATVV（codec `0x02`） | 原生完全支持的 G9N9N 批次（`0x0110 / 26.2`） |
 | [#374 — Google TV Remote（ZTKA-IR57）](https://github.com/zfdang/remote-buddy/issues/374) | 2026-12-06T10:34:06Z / build 1118 / macOS 26.6.2 arm64 | 广播名 `Google TV Remote`，`2A24=ZTKA-IR57`，固件 `V3.4.2.1`，硬件 `PVT`，软件 `V1.04`，`2A50=18D1:9451 version=0x0105` | Report ID `2` 紧凑 2 字节码 `01`–`0D`，音量走 Report ID `1` 6 字节；14 键全覆盖 | 8 kHz IMA-ADPCM / 134 字节帧（含 6 字节帧头）；三种语音模式均成功 | 新型号 ZTKA-IR57，已按 G9N9N 兼容款适配（PR #376），真机验收中 |
+| [windows#118 — Chromecast Remote（A3 / 26.0）](https://github.com/zfdang/remote-buddy-windows/issues/118) | 2026-12-08T15:28:44Z / Windows `v26-12-08.351` / Windows 11 26100 x64 | 广播名 `Chromecast Remote`（韩国产），`Google Inc.`，`2A24=A3`，固件 `26.0`，硬件 `CR PVT/MP`，`2A50=18D1:9450 version=0x0110` | 实测 `主页` 键经 ETW `attr=0x0046` 上报 1 字节 `0A` / `00`；其余按键待测 | ATVV v1.0 `frame_size=240` / 16 kHz；跳过 `0x08` 直接发送 `04 03 02 <sid> -> 00 02`（短按 `tap_mode` 松手即停）；`hold_mode` 正常（124 包 / 3703 ms）；`host_open` 正常（129 包 / 3843 ms） | G9N9N 新批次 `A3 / 26.0`，已双端适配直接 `AudioStart (0x04)` 智能切换，全键与真机验收中 |
 
 ## 已知不支持的反例 / 仿制样机
 

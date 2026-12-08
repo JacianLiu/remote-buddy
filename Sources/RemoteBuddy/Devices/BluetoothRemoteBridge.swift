@@ -218,6 +218,7 @@ final class BluetoothRemoteBridge: NSObject {
     var lastStopAt: TimeInterval?
     var lastVoiceStartAt: TimeInterval?
     var lastVoiceStopAt: TimeInterval?
+    var lastVoiceStartIsPhysicalPress = false
     var nowUptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
 #if DEBUG
     var testingControlWriteHandler: ((Data) -> Bool)?
