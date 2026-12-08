@@ -36,7 +36,7 @@ This repository is the native **macOS 14 and later** edition (Apple Silicon and 
 
 - **Pick up the remote and speak.** Dictate with your preferred input method or voice tool while you lean back, step away from your desk, or speak softly into the remote. On a G9N9N, tap once to start hands-free dictation and tap again to stop. You can also hold to talk and release to stop.
 - **Browse and reply one-handed.** Use the arrow keys to scroll or pass Left and Right arrows straight through in Safari or Chrome. Switch to a chat or AI app and the same button can send a message or insert a saved phrase. On supported buttons, single, double, and long presses can each do something different.
-- **Find the conversation box before you speak.** Enable this for WeChat, ChatGPT, Claude, DeepSeek, WorkBuddy, or the Antigravity desktop app. If you’ve already selected a text field, dictation stays there. Otherwise, Remote Buddy tries to focus the current conversation box.
+- **Find the conversation box before you speak.** Enable this for WeChat, ChatGPT, Claude, DeepSeek, WorkBuddy, Hermes, or the Antigravity desktop app. If you’ve already selected a text field, dictation stays there. Otherwise, Remote Buddy tries to focus the current conversation box.
 - **Keep one remote at your desk and another by the couch.** The setup guide walks you through connecting a remote, choosing a voice tool, and trying a sentence. You can connect multiple remotes, and set the buttons and microphone level separately for each one.
 
 Remote Buddy processes remote audio on your Mac. It doesn’t save recordings or transcript history or collect usage statistics. It doesn’t upload logs. Your chosen voice tool handles recognition, and its settings determine whether it goes online.

@@ -77,6 +77,7 @@ enum PresetApplication: String, CaseIterable, Identifiable, Sendable {
     case chatGPT
     case deepSeekHarness
     case workBuddy
+    case hermes
     case cursor
     case vsCode
     case xcode
@@ -123,7 +124,7 @@ enum PresetApplication: String, CaseIterable, Identifiable, Sendable {
         case .appleMusic: return localization.text("application.apple_music")
         case .spotify: return "Spotify"
         case .finder: return localization.text("application.finder")
-        case .claude, .chatGPT, .deepSeekHarness, .workBuddy, .weChat:
+        case .claude, .chatGPT, .deepSeekHarness, .workBuddy, .hermes, .weChat:
             preconditionFailure("Integrated apps must be resolved from AppIntegrationCatalog.")
         }
     }
@@ -152,7 +153,7 @@ enum PresetApplication: String, CaseIterable, Identifiable, Sendable {
         case .appleMusic: return "com.apple.Music"
         case .spotify: return "com.spotify.client"
         case .finder: return "com.apple.finder"
-        case .claude, .chatGPT, .deepSeekHarness, .workBuddy, .weChat:
+        case .claude, .chatGPT, .deepSeekHarness, .workBuddy, .hermes, .weChat:
             preconditionFailure("Integrated apps must be resolved from AppIntegrationCatalog.")
         }
     }

@@ -243,6 +243,7 @@
 "action.open_chatgpt" = "打开 ChatGPT";
 "action.open_deepseek_harness" = "打开 DeepSeek Harness";
 "action.open_workbuddy" = "打开 WorkBuddy";
+"action.open_hermes" = "打开 Hermes";
 "action.open_wechat" = "打开微信";
 "action.open_cursor" = "打开 Cursor";
 "action.open_vscode" = "打开 VS Code";
@@ -1242,6 +1243,7 @@
 "application_integration.claude.detail" = "当前聊天或项目的输入框。请先打开对应页面。";
 "application_integration.deepSeek.detail" = "当前会话或任务的输入框。";
 "application_integration.workBuddy.detail" = "当前会话或新任务的输入框。";
+"application_integration.hermes.detail" = "当前对话的消息输入框。";
 "application_integration.accessibility_help" = "如果未能定位输入框，语音输入仍可继续。文字没有自动填入时，可按 Command+V 粘贴。";
 
 "application_integration.status.waiting" = "正在准备输入框…";

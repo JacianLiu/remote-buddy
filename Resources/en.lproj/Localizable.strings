@@ -243,6 +243,7 @@
 "action.open_chatgpt" = "Open ChatGPT";
 "action.open_deepseek_harness" = "Open DeepSeek Harness";
 "action.open_workbuddy" = "Open WorkBuddy";
+"action.open_hermes" = "Open Hermes";
 "action.open_wechat" = "Open WeChat";
 "action.open_cursor" = "Open Cursor";
 "action.open_vscode" = "Open VS Code";
@@ -1240,6 +1241,7 @@
 "application_integration.claude.detail" = "The input in the current chat or project. Open the relevant page first.";
 "application_integration.deepSeek.detail" = "The message box in the current session or task.";
 "application_integration.workBuddy.detail" = "The message box in the current conversation or new task.";
+"application_integration.hermes.detail" = "The message box in the current conversation.";
 "application_integration.accessibility_help" = "Voice input can continue if a text box cannot be found. If the text is not inserted automatically, press Command+V to paste it.";
 
 "application_integration.status.waiting" = "Preparing the input field…";

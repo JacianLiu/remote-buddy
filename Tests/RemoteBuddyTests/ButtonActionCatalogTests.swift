@@ -121,7 +121,7 @@ struct ButtonActionCatalogTests {
         for action: ButtonAction in [
             .commandRefresh, .nextTab, .commandMinimize, .missionControl, .notificationCenter, .spotlight, .spaceLeft, .spaceRight,
             .lockScreen, .screenshot, .brightnessUp, .brightnessDown,
-            .openDeepSeekHarness, .openWorkBuddy, .openChatGPT, .openVSCode,
+            .openDeepSeekHarness, .openWorkBuddy, .openHermes, .openChatGPT, .openVSCode,
             .openGhostty, .openITerm2, .openTerminal, .openFeishu, .openDingTalk,
             .openAppleMusic, .openSpotify, .openFinder,
         ] {
@@ -155,6 +155,7 @@ struct ButtonActionCatalogTests {
     @Test func presetApplicationsSupportAlternateBundleIdentifiersAndNewEntries() {
         #expect(PresetApplication.deepSeekHarness.bundleIdentifier == "com.deepseek.dsh")
         #expect(PresetApplication.workBuddy.bundleIdentifier == "com.tencent.workbuddy.mac")
+        #expect(PresetApplication.hermes.bundleIdentifier == "com.nousresearch.hermes")
         #expect(PresetApplication.workBuddy.isInstalled(in: ["com.tencent.workbuddy.mac"]))
         #expect(PresetApplication.workBuddy.isInstalled(in: ["com.workbuddy.workbuddy"]))
         #expect(PresetApplication.workBuddy.isInstalled(in: ["com.workbuddy.workbuddy-ai"]))
@@ -166,11 +167,13 @@ struct ButtonActionCatalogTests {
         let installed: Set<String> = [
             "com.deepseek.dsh",
             "com.workbuddy.workbuddy-ai",
+            "com.nousresearch.hermes",
             "com.bytedance.macos.feishu",
         ]
         let picker = ButtonAction.pickerActions(installedBundleIdentifiers: installed, current: .disabled)
         #expect(picker.contains(.openDeepSeekHarness))
         #expect(picker.contains(.openWorkBuddy))
+        #expect(picker.contains(.openHermes))
         #expect(picker.contains(.openFeishu))
         #expect(!picker.contains(.openSpotify))
 
