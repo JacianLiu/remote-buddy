@@ -226,7 +226,7 @@ final class BridgeAppModel: ObservableObject, BluetoothRemoteBridgeDelegate {
         }
     )
     lazy var voiceTapTrigger = VoiceTapTrigger(selectedMode: { [settings] in settings.effectiveVoiceKeyMode })
-    lazy var voiceFnTapSession = makeVoiceFnTapSession()
+    lazy var voiceTapSession = makeVoiceTapSession()
     private var voiceToolCancellable: AnyCancellable?
     private var applicationIntegrationCancellable: AnyCancellable?
     private var remoteDiscoverySettingsCancellable: AnyCancellable?
@@ -472,7 +472,7 @@ final class BridgeAppModel: ObservableObject, BluetoothRemoteBridgeDelegate {
         finishRC003VoiceExtensionTest(reason: "app_stop")
         clearG9N9NSmartToggleState(reason: "app_stop")
         voiceInputDestinationCoordinator.shutdown()
-        voiceFnTapSession.shutdown()
+        voiceTapSession.shutdown()
         connections.stopAll()
         voiceSession.end()
         releaseVoiceKeyIfNeeded()

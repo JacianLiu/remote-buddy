@@ -82,7 +82,7 @@ enum T1RemoteDescriptor {
         ),
         controlsDetailKey: "onboarding.controls.t1.detail",
         voicePromptHoldKey: "onboarding.voice_prompt.t1.hold",
-        voicePromptFnTapKey: "onboarding.voice_prompt.t1.fn_tap",
+        voicePromptTapKey: "onboarding.voice_prompt.t1.tap",
         usageGuide: { _, duration in usageGuide(voiceAutoStopDuration: duration) },
         protocolFamily: .t1Remote,
         standardHIDIdentity: .t1Remote,

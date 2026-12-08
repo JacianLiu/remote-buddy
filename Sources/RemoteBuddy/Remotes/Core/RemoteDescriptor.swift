@@ -82,7 +82,7 @@ struct RemoteDescriptor: Sendable {
     let pairingGuide: RemotePairingGuideSpec?
     let controlsDetailKey: String?
     let voicePromptHoldKey: String?
-    let voicePromptFnTapKey: String?
+    let voicePromptTapKey: String?
     let usageGuide: (@Sendable (RemoteDeviceProfile, VoiceAutoStopDuration) -> ConnectionDeviceUsageGuide?)?
     let factoryNameMatcher: @Sendable (String) -> Bool
     let protocolFamily: RemoteProtocolFamily?
@@ -122,7 +122,7 @@ struct RemoteDescriptor: Sendable {
         pairingGuide: RemotePairingGuideSpec? = nil,
         controlsDetailKey: String? = nil,
         voicePromptHoldKey: String? = nil,
-        voicePromptFnTapKey: String? = nil,
+        voicePromptTapKey: String? = nil,
         usageGuide: (@Sendable (RemoteDeviceProfile, VoiceAutoStopDuration) -> ConnectionDeviceUsageGuide?)? = nil,
         protocolFamily: RemoteProtocolFamily? = nil,
         standardHIDIdentity: RemoteHIDIdentity? = nil,
@@ -161,7 +161,7 @@ struct RemoteDescriptor: Sendable {
         self.pairingGuide = pairingGuide
         self.controlsDetailKey = controlsDetailKey
         self.voicePromptHoldKey = voicePromptHoldKey
-        self.voicePromptFnTapKey = voicePromptFnTapKey
+        self.voicePromptTapKey = voicePromptTapKey
         self.usageGuide = usageGuide
         self.protocolFamily = protocolFamily
         self.standardHIDIdentity = standardHIDIdentity

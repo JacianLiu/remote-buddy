@@ -144,7 +144,7 @@ struct ApplicationIntegrationTests {
             settings.setAllApplicationIntegrations(enabled: true)
             settings.setOnboardingVoiceTool(.weixin)
             settings.voiceKeyMode = .leftCommand
-            settings.voiceFnTapModeEnabled = tapMode
+            settings.voiceTapModeEnabled = tapMode
             let target = try #require(OnboardingVoiceTool.weixin.preferredInputSourceID)
             for caseConfig in [(source: "ABC", bypass: false, expectedResync: true),
                                (source: target, bypass: false, expectedResync: false),
@@ -179,7 +179,7 @@ struct ApplicationIntegrationTests {
                 defer { controller.stop() }
                 if tapMode {
                     let clock = ControlledTestScheduler()
-                    let session = VoiceFnTapSessionController(schedule: clock.voiceSchedule,
+                    let session = VoiceTapSessionController(schedule: clock.voiceSchedule,
                         destinationReadiness: { model.prepareIntegratedVoiceInputDestination(completion: $0, schedule: clock.voiceSchedule) },
                         setTriggerPressed: { _ in true }, enqueueAudio: { _ in },
                         drainAudio: { _, done in done() }, onFailure: { _ in })
@@ -234,11 +234,11 @@ struct ApplicationIntegrationTests {
     }
 
     @Test(arguments: [false, true])
-    func unsuccessfulOptionalFocusStillStartsHoldVoiceAndFnTap(tapMode: Bool) throws {
+    func unsuccessfulOptionalFocusStillStartsHoldVoiceAndTap(tapMode: Bool) throws {
         try withSettings { settings, _ in
             settings.setAllApplicationIntegrations(enabled: true)
             settings.voiceKeyMode = .function
-            settings.voiceFnTapModeEnabled = tapMode
+            settings.voiceTapModeEnabled = tapMode
             let model = BridgeAppModel(settings: settings)
             var done: ((ApplicationFocusResult) -> Void)?
             var edges: [Bool] = []
@@ -258,7 +258,7 @@ struct ApplicationIntegrationTests {
                     semanticText: "chat_input_field")
             })
             let clock = ControlledTestScheduler()
-            let session = VoiceFnTapSessionController(schedule: clock.voiceSchedule,
+            let session = VoiceTapSessionController(schedule: clock.voiceSchedule,
                 destinationReadiness: { model.prepareIntegratedVoiceInputDestination(completion: $0, schedule: clock.voiceSchedule) },
                 setTriggerPressed: { edges.append($0); return true }, enqueueAudio: { _ in },
                 drainAudio: { _, callback in callback() }, onFailure: { _ in })
@@ -340,10 +340,10 @@ struct ApplicationIntegrationTests {
     }
 
     @Test(arguments: [false, true])
-    func fnTapWaitsForFocusAndRetainsEarlyAudioUnlessReleased(released: Bool) throws {
+    func tapWaitsForFocusAndRetainsEarlyAudioUnlessReleased(released: Bool) throws {
         try withSettings { settings, _ in
             settings.setAllApplicationIntegrations(enabled: true)
-            settings.voiceFnTapModeEnabled = true
+            settings.voiceTapModeEnabled = true
             let model = BridgeAppModel(settings: settings)
             let clock = ControlledTestScheduler()
             var focusDone: ((ApplicationFocusResult) -> Void)?
@@ -360,7 +360,7 @@ struct ApplicationIntegrationTests {
                     role: "AXTextArea", subrole: "", enabled: true, editable: true, protectedContent: false,
                     semanticText: "chat_input_field")
             })
-            let session = VoiceFnTapSessionController(schedule: clock.voiceSchedule,
+            let session = VoiceTapSessionController(schedule: clock.voiceSchedule,
                 destinationReadiness: { model.prepareIntegratedVoiceInputDestination(completion: $0, schedule: clock.voiceSchedule) },
                 setTriggerPressed: { edges.append($0); return true }, enqueueAudio: { audio.append($0) },
                 drainAudio: { _, done in done() }, onFailure: { _ in Issue.record("Unexpected failure") })
@@ -416,7 +416,7 @@ struct ApplicationIntegrationTests {
     @Test func focusTimeoutNeverClaimsVoiceStartedBeforeDestinationValidationCompletes() throws {
         try withSettings { settings, _ in
             settings.setAllApplicationIntegrations(enabled: true)
-            settings.voiceFnTapModeEnabled = true
+            settings.voiceTapModeEnabled = true
             let model = BridgeAppModel(settings: settings)
             let clock = ControlledTestScheduler()
             model.scheduleApplicationIntegrationStatus = clock.voiceSchedule
@@ -428,7 +428,7 @@ struct ApplicationIntegrationTests {
             model.voiceInputDestinationCoordinator = VoiceInputDestinationCoordinator(schedule: clock.voiceSchedule,
                 querySnapshot: { _ in })
             var edges: [Bool] = []
-            let session = VoiceFnTapSessionController(schedule: clock.voiceSchedule,
+            let session = VoiceTapSessionController(schedule: clock.voiceSchedule,
                 destinationReadiness: { model.prepareIntegratedVoiceInputDestination(completion: $0, schedule: clock.voiceSchedule) },
                 setTriggerPressed: { edges.append($0); return true }, enqueueAudio: { _ in },
                 drainAudio: { _, done in done() }, onFailure: { _ in })

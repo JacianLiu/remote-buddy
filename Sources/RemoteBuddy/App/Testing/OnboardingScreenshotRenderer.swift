@@ -151,7 +151,7 @@ enum OnboardingScreenshotRenderer {
         if let requestedVoiceKeyMode {
             settings.voiceKeyMode = requestedVoiceKeyMode
         }
-        settings.voiceFnTapModeEnabled = requestedTapMode
+        settings.voiceTapModeEnabled = requestedTapMode
         settings.setOnboardingVoiceTool(requestedVoiceTool ?? .doubao)
         settings.setOnboardingControlSource(controlSource)
         if let requestedDevice = ProcessInfo.processInfo.environment[

@@ -1,11 +1,11 @@
 import Foundation
 
-enum VoiceFnTapFailure: String, Equatable {
+enum VoiceTapFailure: String, Equatable {
     case startTapFailed = "start_tap_failed"
     case stopTapFailed = "stop_tap_failed"
 }
 
-final class VoiceFnTapSessionController {
+final class VoiceTapSessionController {
     enum Phase: Equatable {
         case idle
         case starting(UInt64)
@@ -46,7 +46,7 @@ final class VoiceFnTapSessionController {
     private let enqueueAudio: AudioEnqueuer
     private let enqueuePreRollAudio: AudioEnqueuer
     private let drainAudio: AudioDrainer
-    private let onFailure: (VoiceFnTapFailure) -> Void
+    private let onFailure: (VoiceTapFailure) -> Void
     private let logger: (String) -> Void
     private let uptime: () -> TimeInterval
     private let onIdle: () -> Void
@@ -103,7 +103,7 @@ final class VoiceFnTapSessionController {
         setTriggerPressed: @escaping TriggerSetter,
         enqueueAudio: @escaping AudioEnqueuer,
         drainAudio: @escaping AudioDrainer,
-        onFailure: @escaping (VoiceFnTapFailure) -> Void,
+        onFailure: @escaping (VoiceTapFailure) -> Void,
         enqueuePreRollAudio: AudioEnqueuer? = nil,
         pendingPlaybackDuration: @escaping () -> TimeInterval = { 0 },
         logger: @escaping (String) -> Void = { _ in },
@@ -175,11 +175,11 @@ final class VoiceFnTapSessionController {
     @discardableResult
     func startVoice() -> Bool {
         guard isEnabled else {
-            logger("VOICE FN TAP start rejected reason=disabled")
+            logger("VOICE TAP start rejected reason=disabled")
             return false
         }
         guard !isSuspended else {
-            logger("VOICE FN TAP start rejected reason=suspended")
+            logger("VOICE TAP start rejected reason=suspended")
             return false
         }
         let queuesNextVoice: Bool
@@ -195,7 +195,7 @@ final class VoiceFnTapSessionController {
             return true
         }
         guard !triggerIsPressed else {
-            logger("VOICE FN TAP start rejected reason=key_held")
+            logger("VOICE TAP start rejected reason=key_held")
             return false
         }
         switch phase {
@@ -397,7 +397,7 @@ final class VoiceFnTapSessionController {
         drainOperationID = sessionGeneration
         drainStartedAtUptime = uptime()
         logger(
-            "VOICE FN TAP drain operation_id=\(sessionGeneration) " +
+            "VOICE TAP drain operation_id=\(sessionGeneration) " +
                 "phase=requested result=pending timeout_ms=\(Int(drainTimeout * 1_000))"
         )
         // Safety net for a drain answer that never arrives at all: the audio side's own
@@ -417,13 +417,13 @@ final class VoiceFnTapSessionController {
     private func resolveDrain(generation sessionGeneration: UInt64, result: String) {
         guard phase == .draining(sessionGeneration), generation == sessionGeneration else {
             logger(
-                "VOICE FN TAP drain operation_id=\(sessionGeneration) " +
+                "VOICE TAP drain operation_id=\(sessionGeneration) " +
                     "phase=ignored result=stale trigger=\(result)"
             )
             return
         }
         logger(
-            "VOICE FN TAP drain operation_id=\(sessionGeneration) " +
+            "VOICE TAP drain operation_id=\(sessionGeneration) " +
                 "phase=resolved result=\(result) elapsed_ms=\(drainElapsedMilliseconds())"
         )
         beginStopTap(generation: sessionGeneration)
@@ -513,7 +513,7 @@ final class VoiceFnTapSessionController {
         beginSession(preloaded: pendingVoice)
     }
 
-    private func fail(_ failure: VoiceFnTapFailure) {
+    private func fail(_ failure: VoiceTapFailure) {
         isEnabled = false
         pendingVoice = nil
         generation &+= 1
@@ -556,7 +556,7 @@ final class VoiceFnTapSessionController {
             failedKeyReleaseAttempts += 1
             if failedKeyReleaseAttempts >= maximumKeyReleaseAttempts {
                 releaseRecoveryBlocked = true
-                logger("VOICE FN TAP cleanup blocked reason=key_release_failed attempts=\(failedKeyReleaseAttempts)")
+                logger("VOICE TAP cleanup blocked reason=key_release_failed attempts=\(failedKeyReleaseAttempts)")
                 onFailure(.stopTapFailed)
                 finishCleanupCompletions(success: false)
                 return false
@@ -578,7 +578,7 @@ final class VoiceFnTapSessionController {
     private func logDrainTerminalIfNeeded(result: String, reason: String) {
         guard let drainOperationID, drainStartedAtUptime != nil else { return }
         logger(
-            "VOICE FN TAP drain operation_id=\(drainOperationID) " +
+            "VOICE TAP drain operation_id=\(drainOperationID) " +
                 "phase=completed result=\(result) reason=\(reason) " +
                 "elapsed_ms=\(drainElapsedMilliseconds())"
         )

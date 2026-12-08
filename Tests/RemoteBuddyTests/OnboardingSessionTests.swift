@@ -55,7 +55,7 @@ struct OnboardingSessionTests {
         settings.setOnboardingControlSource(.xiaomiRemote)
         settings.setOnboardingVoiceTool(.voiceBuddy)
         settings.voiceKeyMode = .leftCommand
-        settings.voiceFnTapModeEnabled = false
+        settings.voiceTapModeEnabled = false
         settings.verifiedVoiceToolBinding = VoiceToolUserBinding(tool: .voiceBuddy, shortcut: .leftCommand,
             gestureMode: .hold, source: .manuallyConfirmed, validationState: .verified)
         let originalBinding = settings.verifiedVoiceToolBinding
@@ -81,7 +81,7 @@ struct OnboardingSessionTests {
         #expect(reloaded.onboardingVoiceTool == .voiceBuddy)
         #expect(reloaded.verifiedVoiceToolBinding == originalBinding)
         #expect(reloaded.voiceKeyMode == .leftCommand)
-        #expect(!reloaded.voiceFnTapModeEnabled)
+        #expect(!reloaded.voiceTapModeEnabled)
         #expect(reloaded.selectedRemoteProfileID == profile)
         #expect(reloaded.remoteDeviceProfiles == originalProfiles)
         #expect(AppSettings(defaults: defaults).isOnboardingComplete)
@@ -245,5 +245,29 @@ struct OnboardingSessionTests {
             settings.dismissOnboarding()
             #expect(settings.completedOnboardingDestination == .connection)
         }
+    }
+
+    @Test func onboardingReturnConfigurationReadsLegacyFnTapKeyAndWritesNewTapKey() throws {
+        let defaults = EphemeralUserDefaults()
+        let settings = AppSettings(defaults: defaults)
+        settings.voiceTapModeEnabled = true
+        settings.completeOnboarding()
+        SettingsPageBehavior.beginDeviceSetup(settings: settings)
+
+        let savedData = try #require(defaults.data(forKey: "onboarding.returnConfiguration"))
+        var json = try #require(
+            try JSONSerialization.jsonObject(with: savedData) as? [String: Any]
+        )
+        #expect(json["tapModeEnabled"] as? Bool == true)
+        #expect(json["fnTapModeEnabled"] == nil)
+
+        json.removeValue(forKey: "tapModeEnabled")
+        json["fnTapModeEnabled"] = true
+        defaults.set(try JSONSerialization.data(withJSONObject: json), forKey: "onboarding.returnConfiguration")
+
+        let restored = AppSettings(defaults: defaults)
+        restored.voiceTapModeEnabled = false
+        restored.dismissOnboarding()
+        #expect(restored.voiceTapModeEnabled)
     }
 }

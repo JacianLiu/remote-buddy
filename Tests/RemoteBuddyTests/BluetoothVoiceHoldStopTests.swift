@@ -46,7 +46,7 @@ struct BluetoothVoiceHoldStopTests {
         var completion: ((VirtualAudioDrainOutcome) -> Void)?
         var releases = 0
         var releasedModes: [VoiceKeyMode] = []
-        model.finishBluetoothVoicePlayback(deviceIdentifier: UUID(), handledByFnTapMode: false,
+        model.finishBluetoothVoicePlayback(deviceIdentifier: UUID(), handledByTapMode: false,
             drainAudio: { delay, done in
                 #expect(delay >= 0.75)
                 completion = done
@@ -80,7 +80,7 @@ struct BluetoothVoiceHoldStopTests {
         let defaults = EphemeralUserDefaults()
         let model = makeModel(defaults)
         var releases = 0
-        model.finishBluetoothVoicePlayback(deviceIdentifier: UUID(), handledByFnTapMode: false,
+        model.finishBluetoothVoicePlayback(deviceIdentifier: UUID(), handledByTapMode: false,
             releaseKey: {
                 releases += 1
                 #expect(model.releaseVoiceKeyIfNeeded(releaseKey: { _ in true }))
@@ -94,7 +94,7 @@ struct BluetoothVoiceHoldStopTests {
         let defaults = EphemeralUserDefaults()
         let model = makeModel(defaults)
         var completion: ((VirtualAudioDrainOutcome) -> Void)?
-        model.finishBluetoothVoicePlayback(deviceIdentifier: UUID(), handledByFnTapMode: false,
+        model.finishBluetoothVoicePlayback(deviceIdentifier: UUID(), handledByTapMode: false,
             drainAudio: { _, done in completion = done },
             releaseKey: { Issue.record("Stale drain released the next session") })
         #expect(model.releaseVoiceKeyIfNeeded(releaseKey: { _ in true }))
@@ -110,11 +110,11 @@ struct BluetoothVoiceHoldStopTests {
         #expect(model.releaseVoiceKeyIfNeeded(releaseKey: { _ in true }))
     }
 
-    @Test func fnTapKeepsItsExistingDrainOwner() throws {
+    @Test func tapKeepsItsExistingDrainOwner() throws {
         let defaults = EphemeralUserDefaults()
         let model = makeModel(defaults)
         var releases = 0
-        model.finishBluetoothVoicePlayback(deviceIdentifier: UUID(), handledByFnTapMode: true,
+        model.finishBluetoothVoicePlayback(deviceIdentifier: UUID(), handledByTapMode: true,
             drainAudio: { _, _ in Issue.record("Fn-tap must own its own drain") },
             releaseKey: {
                 releases += 1

@@ -8,7 +8,7 @@ struct G9N9NSmartToggleTests {
     private func makeSmartToggleFixture(
         initialTimeMs: UInt64 = 1_000,
         voiceButtonMode: RemoteVoiceButtonMode = .smartToggle,
-        fnTapModeEnabled: Bool = false
+        tapModeEnabled: Bool = false
     ) throws -> (
         model: BridgeAppModel,
         bridge: BluetoothRemoteBridge,
@@ -21,7 +21,7 @@ struct G9N9NSmartToggleTests {
         let defaults = EphemeralUserDefaults()
         let settings = AppSettings(defaults: defaults)
         settings.voiceKeyMode = .rightOption
-        settings.voiceFnTapModeEnabled = fnTapModeEnabled
+        settings.voiceTapModeEnabled = tapModeEnabled
 
         let bridgeID = UUID()
         let profileID = settings.registerBluetoothRemote(identifier: bridgeID, model: .chromecastVoiceRemote)
@@ -68,8 +68,8 @@ struct G9N9NSmartToggleTests {
         )
         let clock = ControlledTestScheduler()
         clock.advance(to: initialTimeMs)
-        model.voiceFnTapSession = model.makeVoiceFnTapSession(schedule: clock.voiceSchedule)
-        model.voiceFnTapSession.setEnabled(fnTapModeEnabled)
+        model.voiceTapSession = model.makeVoiceTapSession(schedule: clock.voiceSchedule)
+        model.voiceTapSession.setEnabled(tapModeEnabled)
 
         let audioQueue = DispatchQueue(label: "g9n9n.smart.toggle.test.\(UUID().uuidString)")
         let flushAudio: () async -> Void = {
@@ -492,10 +492,10 @@ struct G9N9NSmartToggleTests {
         #expect(writtenCommands() == [Data([0x0C, 0x00]), Data([0x0D, 0x01]), Data([0x0D, 0x00])])
     }
 
-    @Test func smartToggleWorksWithFnTapModeVoiceToolsAcrossReopenAndStop() async throws {
+    @Test func smartToggleWorksWithTapModeVoiceToolsAcrossReopenAndStop() async throws {
         let fixture = try makeSmartToggleFixture(
             voiceButtonMode: .smartToggle,
-            fnTapModeEnabled: true
+            tapModeEnabled: true
         )
         let (model, bridge, clock, flushAudio, _, writtenCommands, keyEdges) = fixture
         defer {

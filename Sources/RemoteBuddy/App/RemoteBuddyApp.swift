@@ -239,9 +239,9 @@ final class RemoteBuddyAppDelegate: NSObject, NSApplicationDelegate, NSMenuDeleg
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        termination.request(timeout: model.voiceFnTapSession.terminationTimeout, begin: { complete in
+        termination.request(timeout: model.voiceTapSession.terminationTimeout, begin: { complete in
             model.prepareForTermination()
-            model.voiceFnTapSession.setEnabled(false) { _ in
+            model.voiceTapSession.setEnabled(false) { _ in
                 DispatchQueue.main.async { complete() }
             }
         }, reply: { sender.reply(toApplicationShouldTerminate: true) })

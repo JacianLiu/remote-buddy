@@ -9,7 +9,7 @@ struct OnboardingPauseTests {
         let defaults = EphemeralUserDefaults()
         let settings = AppSettings(defaults: defaults)
         settings.voiceKeyMode = mode
-        settings.voiceFnTapModeEnabled = false
+        settings.voiceTapModeEnabled = false
         settings.setOnboardingControlSource(.xiaomiRemote)
         settings.setOnboardingVoiceTool(.macosDictation)
         let plan = try #require(OnboardingVoicePairingPlan.resolve(
@@ -22,15 +22,15 @@ struct OnboardingPauseTests {
             #expect(resumed.onboardingStep == .voiceTest)
             #expect(resumed.voiceKeyMode == mode)
             #expect(resumed.effectiveVoiceKeyMode == .function)
-            #expect(!resumed.voiceFnTapModeEnabled)
-            #expect(resumed.effectiveVoiceFnTapModeEnabled)
+            #expect(!resumed.voiceTapModeEnabled)
+            #expect(resumed.effectiveVoiceTapModeEnabled)
             #expect(resumed.stagedVoiceToolBinding == plan.binding)
             #expect(resumed.verifiedVoiceToolBinding == nil)
         }
         let cancelled = AppSettings(defaults: defaults)
         cancelled.discardOnboardingVoiceTrial()
         #expect(cancelled.voiceKeyMode == mode)
-        #expect(!cancelled.voiceFnTapModeEnabled)
+        #expect(!cancelled.voiceTapModeEnabled)
         #expect(cancelled.stagedVoiceToolBinding == nil)
     }
 
@@ -38,7 +38,7 @@ struct OnboardingPauseTests {
         let defaults = EphemeralUserDefaults()
         let settings = AppSettings(defaults: defaults)
         settings.voiceKeyMode = .leftCommand
-        settings.voiceFnTapModeEnabled = false
+        settings.voiceTapModeEnabled = false
         settings.setOnboardingControlSource(.xiaomiRemote)
         settings.setOnboardingVoiceTool(.macosDictation)
         let plan = try #require(OnboardingVoicePairingPlan.resolve(
@@ -48,7 +48,7 @@ struct OnboardingPauseTests {
         settings.setOnboardingStep(.voiceTool)
         let resumed = AppSettings(defaults: defaults)
         #expect(resumed.voiceKeyMode == .leftCommand)
-        #expect(!resumed.voiceFnTapModeEnabled)
+        #expect(!resumed.voiceTapModeEnabled)
         #expect(resumed.stagedVoiceToolBinding == nil)
     }
 
@@ -167,7 +167,7 @@ struct OnboardingPauseTests {
         settings.verifyOnboardingVoiceBinding()
         let verified = try #require(settings.verifiedVoiceToolBinding)
         settings.onboardingVoiceTrigger = VoiceTriggerConfiguration(
-            voiceKeyMode: .leftCommand, voiceFnTapModeEnabled: false
+            voiceKeyMode: .leftCommand, voiceTapModeEnabled: false
         )
         settings.setOnboardingPreferredGesture(.hold)
         settings.setOnboardingStep(.controls)

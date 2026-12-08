@@ -26,20 +26,20 @@ extension BridgeAppModel {
     /// neutralization or listener state is incomplete, interrupted, or permissions changed.
     nonisolated static func shouldReapplyHIDSettingsBeforeVoiceStart(
         mode: VoiceKeyMode,
-        fnTapModeEnabled: Bool,
+        tapModeEnabled: Bool,
         requiresOrderedFn: Bool,
         hasHardwareVoiceKey: Bool,
         hasMatchingHIDServices: Bool,
         isVoiceKeyNeutralized: Bool,
         currentServicesMatchDesiredMapping: Bool,
-        fnTapSessionEnabled: Bool,
+        tapSessionEnabled: Bool,
         monitoringInterrupted: Bool,
         monitoringConfigurationApplied: Bool,
         appliedPermissionSnapshot: HIDPermissionSnapshot?,
         currentPermissionSnapshot: HIDPermissionSnapshot,
         requiresT1VoiceKeySuppression: Bool = false
     ) -> Bool {
-        let needsNeutralization = mode != .function || fnTapModeEnabled || requiresOrderedFn
+        let needsNeutralization = mode != .function || tapModeEnabled || requiresOrderedFn
         if monitoringInterrupted || !monitoringConfigurationApplied { return true }
         if appliedPermissionSnapshot?.monitoringPermissions != currentPermissionSnapshot.monitoringPermissions {
             return true
@@ -49,7 +49,7 @@ extension BridgeAppModel {
             return true
         }
         if hasHardwareVoiceKey, needsNeutralization, !isVoiceKeyNeutralized { return true }
-        if fnTapModeEnabled, !requiresOrderedFn, !fnTapSessionEnabled,
+        if tapModeEnabled, !requiresOrderedFn, !tapSessionEnabled,
            currentPermissionSnapshot.accessibilityGranted {
             return true
         }
@@ -58,7 +58,7 @@ extension BridgeAppModel {
 
     nonisolated static func canStartBluetoothVoice(
         mode: VoiceKeyMode,
-        voiceFnTapModeEnabled: Bool = false,
+        voiceTapModeEnabled: Bool = false,
         isVoiceKeyNeutralized: Bool,
         hasHardwareVoiceKey: Bool = true,
         accessibilityGranted: Bool = false,
@@ -68,7 +68,7 @@ extension BridgeAppModel {
         guard nativeVoiceMappingIsValid else { return false }
         if !hasHardwareVoiceKey { return accessibilityGranted }
         if requiresOrderedFn { return accessibilityGranted && isVoiceKeyNeutralized }
-        return (mode == .function && !voiceFnTapModeEnabled) || isVoiceKeyNeutralized
+        return (mode == .function && !voiceTapModeEnabled) || isVoiceKeyNeutralized
     }
 
     nonisolated static func canFallbackVoiceKeyMode(
@@ -123,7 +123,7 @@ extension BridgeAppModel {
         if current.accessibilityGranted, !isStreaming, voiceKeyLatch.isHeld {
             _ = releaseVoiceKeyIfNeeded()
         }
-        if current.accessibilityGranted { voiceFnTapSession.retryCleanupAfterPermissionRecovery() }
+        if current.accessibilityGranted { voiceTapSession.retryCleanupAfterPermissionRecovery() }
         guard HIDPermissionRecoveryPolicy.shouldReapplySettings(
             started: started,
             monitoringInterrupted: hidMonitoringInterrupted,

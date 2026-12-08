@@ -244,7 +244,7 @@ extension BridgeAppModel {
             recoverBluetoothVoiceLink(reason: "session_activated")
         }
         resumeBluetoothConnectionCyclesIfNeeded(reason: reason)
-        if isConnected { voiceFnTapSession.resume() }
+        if isConnected { voiceTapSession.resume() }
     }
 
     private func suspendActiveAudio(reason: String) {
@@ -268,7 +268,7 @@ extension BridgeAppModel {
         voiceSession.isActive = false
         voiceSession.activeDeviceIdentifier = nil
         voiceSession.commandAudio.cancel()
-        voiceFnTapSession.suspend()
+        voiceTapSession.suspend()
         releaseVoiceKeyIfNeeded()
         endVoiceSessionIfNeeded()
         audio.output.stop()

@@ -88,7 +88,7 @@ enum OnboardingBuildCapabilities {
 struct OnboardingVoicePairingPlan: Equatable {
     let binding: VoiceToolUserBinding
     let controlSource: OnboardingControlSource
-    let fnTapModeEnabled: Bool
+    let tapModeEnabled: Bool
     let evidenceState: VoiceToolEvidenceState
 
     static func resolve(
@@ -195,12 +195,12 @@ struct OnboardingVoicePairingPlan: Equatable {
         controlSource: OnboardingControlSource,
         evidenceState: VoiceToolEvidenceState
     ) -> Self {
-        let fnTap = binding.gestureMode == .toggle &&
+        let tapMode = binding.gestureMode == .toggle &&
             !controlSource.supportedGestureModes.contains(.toggle)
         return Self(
             binding: binding,
             controlSource: controlSource,
-            fnTapModeEnabled: fnTap,
+            tapModeEnabled: tapMode,
             evidenceState: evidenceState
         )
     }

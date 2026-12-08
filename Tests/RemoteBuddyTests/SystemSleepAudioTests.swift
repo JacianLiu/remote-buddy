@@ -445,9 +445,9 @@ struct SystemSleepAudioTests {
             model.audio.startupGeneration = 9
             model.hidMonitoringInterrupted = true
             model.isConnected = true
-            model.voiceFnTapSession.setEnabled(true)
-            model.voiceFnTapSession.suspend()
-            #expect(model.voiceFnTapSession.isSuspended)
+            model.voiceTapSession.setEnabled(true)
+            model.voiceTapSession.suspend()
+            #expect(model.voiceTapSession.isSuspended)
 
             model.finishAudioStartup(
                 generation: 9,
@@ -458,28 +458,28 @@ struct SystemSleepAudioTests {
             #expect(!model.audio.startupPending)
             #expect(!model.hidMonitoringInterrupted)
             #expect(model.hidMonitors["test-remote"]?.isMonitoring == true)
-            #expect(!model.voiceFnTapSession.isSuspended)
+            #expect(!model.voiceTapSession.isSuspended)
             #expect(!model.connections.bridges.isEmpty)
             #expect(model.connections.discoveryBridge == nil)
         }
     }
 
-    @Test func fnTapVoiceResumesAfterWakeOrSessionResumeWhenBridgeRemainsReady() throws {
+    @Test func tapVoiceResumesAfterWakeOrSessionResumeWhenBridgeRemainsReady() throws {
         try withReadyBridgeModel { model, bridge, _ in
-            model.voiceFnTapSession.setEnabled(true)
-            model.voiceFnTapSession.resume()
-            #expect(!model.voiceFnTapSession.isSuspended)
+            model.voiceTapSession.setEnabled(true)
+            model.voiceTapSession.resume()
+            #expect(!model.voiceTapSession.isSuspended)
 
             // Ready transition while system is suspended must not un-suspend Fn-tap early.
             model.handleSystemAudioLifecycle(.sessionDidResignActive)
-            #expect(model.voiceFnTapSession.isSuspended)
-            #expect(!model.voiceFnTapSession.startVoice())
+            #expect(model.voiceTapSession.isSuspended)
+            #expect(!model.voiceTapSession.startVoice())
             model.bluetoothBridge(bridge, didChange: .ready("Test remote"))
-            #expect(model.voiceFnTapSession.isSuspended)
+            #expect(model.voiceTapSession.isSuspended)
 
             // Resuming when the bridge stayed .ready (no bridge state transition) must re-enable Fn-tap.
             model.handleSystemAudioLifecycle(.sessionDidBecomeActive)
-            #expect(!model.voiceFnTapSession.isSuspended)
+            #expect(!model.voiceTapSession.isSuspended)
             #expect(isReady(bridge.state))
         }
     }

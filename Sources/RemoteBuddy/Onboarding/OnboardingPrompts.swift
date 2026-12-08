@@ -3,22 +3,22 @@ import Foundation
 enum OnboardingVoiceGesturePrompt {
     static func text(
         for mode: VoiceGestureMode,
-        fnTapModeEnabled: Bool = false,
+        tapModeEnabled: Bool = false,
         controlSource: OnboardingControlSource = .unselected,
         locale: Locale
     ) -> String {
         let isChinese = locale.identifier.lowercased().hasPrefix("zh")
         let snapshot = LocalizationSnapshot(language: isChinese ? .simplifiedChinese : .english)
         if let descriptor = RemoteCatalog.descriptor(for: controlSource) {
-            if fnTapModeEnabled, let fnTapKey = descriptor.voicePromptFnTapKey {
-                return snapshot.text(fnTapKey)
+            if tapModeEnabled, let tapKey = descriptor.voicePromptTapKey {
+                return snapshot.text(tapKey)
             }
-            if !fnTapModeEnabled, let holdKey = descriptor.voicePromptHoldKey {
+            if !tapModeEnabled, let holdKey = descriptor.voicePromptHoldKey {
                 return snapshot.text(holdKey)
             }
         }
-        if fnTapModeEnabled {
-            return snapshot.text("onboarding.voice_prompt.generic.fn_tap")
+        if tapModeEnabled {
+            return snapshot.text("onboarding.voice_prompt.generic.tap")
         }
         switch mode {
         case .hold:

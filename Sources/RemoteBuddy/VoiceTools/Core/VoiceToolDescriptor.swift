@@ -176,8 +176,8 @@ struct VoiceToolDescriptor: Sendable {
     let requiresGlobalVoiceConfirmation: Bool
     let functionKeyStartTapCount: Int
     let appendsSystemFunctionKeyStepWhenUsingFn: Bool
-    let fnTapExplanationKey: String?
-    let t1FnTapExplanationKey: String?
+    let tapExplanationKey: String?
+    let t1TapExplanationKey: String?
     let bypassInputSourceSwitchTitleKey: String?
     let bypassInputSourceSwitchDetailKey: String?
     let guideBannerDetailKey: String?
@@ -204,8 +204,8 @@ struct VoiceToolDescriptor: Sendable {
         requiresGlobalVoiceConfirmation: Bool = false,
         functionKeyStartTapCount: Int = 1,
         appendsSystemFunctionKeyStepWhenUsingFn: Bool = true,
-        fnTapExplanationKey: String? = nil,
-        t1FnTapExplanationKey: String? = nil,
+        tapExplanationKey: String? = nil,
+        t1TapExplanationKey: String? = nil,
         bypassInputSourceSwitchTitleKey: String? = nil,
         bypassInputSourceSwitchDetailKey: String? = nil,
         guideBannerDetailKey: String? = nil,
@@ -227,8 +227,8 @@ struct VoiceToolDescriptor: Sendable {
         self.requiresGlobalVoiceConfirmation = requiresGlobalVoiceConfirmation
         self.functionKeyStartTapCount = functionKeyStartTapCount
         self.appendsSystemFunctionKeyStepWhenUsingFn = appendsSystemFunctionKeyStepWhenUsingFn
-        self.fnTapExplanationKey = fnTapExplanationKey
-        self.t1FnTapExplanationKey = t1FnTapExplanationKey
+        self.tapExplanationKey = tapExplanationKey
+        self.t1TapExplanationKey = t1TapExplanationKey
         self.bypassInputSourceSwitchTitleKey = bypassInputSourceSwitchTitleKey
         self.bypassInputSourceSwitchDetailKey = bypassInputSourceSwitchDetailKey
         self.guideBannerDetailKey = guideBannerDetailKey

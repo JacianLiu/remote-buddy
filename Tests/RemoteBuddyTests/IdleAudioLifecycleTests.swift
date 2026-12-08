@@ -106,19 +106,19 @@ struct IdleAudioLifecycleTests {
         }
     }
 
-    @Test func fnTapBufferedSpeechKeepsAudioUntilTheSessionFinishes() async throws {
+    @Test func tapBufferedSpeechKeepsAudioUntilTheSessionFinishes() async throws {
         try await withModel { model, _ in
             let clock = ControlledTestScheduler()
             var drained: (() -> Void)?
-            model.voiceFnTapSession = VoiceFnTapSessionController(schedule: clock.voiceSchedule,
+            model.voiceTapSession = VoiceTapSessionController(schedule: clock.voiceSchedule,
                 setTriggerPressed: { _ in true }, enqueueAudio: { _ in },
                 drainAudio: { _, done in drained = done }, onFailure: { _ in Issue.record("Unexpected failure") })
-            model.voiceFnTapSession.setEnabled(true)
-            #expect(model.voiceFnTapSession.startVoice())
-            #expect(model.voiceFnTapSession.receive([1, 2, 3]))
+            model.voiceTapSession.setEnabled(true)
+            #expect(model.voiceTapSession.startVoice())
+            #expect(model.voiceTapSession.receive([1, 2, 3]))
             #expect(model.shouldKeepVirtualAudioActive)
             clock.advance(to: 270)
-            #expect(model.voiceFnTapSession.stopVoice())
+            #expect(model.voiceTapSession.stopVoice())
             #expect(model.shouldKeepVirtualAudioActive)
             drained?()
             clock.runAll()

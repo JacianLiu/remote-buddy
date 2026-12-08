@@ -39,15 +39,15 @@ extension BridgeAppModel {
         }
         let requestedVoiceKeyMode = settings.effectiveVoiceKeyMode
         let accessibilityGranted = permissionSnapshot.accessibilityGranted
-        let requestedFnTapMode = settings.effectiveVoiceFnTapModeEnabled
-        if !requestedFnTapMode, voiceFnTapSession.requiresCleanupBeforeMapping {
+        let requestedTapMode = settings.effectiveVoiceTapModeEnabled
+        if !requestedTapMode, voiceTapSession.requiresCleanupBeforeMapping {
             if !shouldSuppressPowerKey {
                 _ = applyVoiceFunctionMapping(
                     neutralizeVoiceKey: voiceFunctionMapper.isVoiceKeyNeutralized || shouldNeutralizeNativeVoiceKey,
                     suppressPowerKey: false
                 )
             }
-            voiceFnTapSession.setEnabled(false) { [weak self] cleaned in
+            voiceTapSession.setEnabled(false) { [weak self] cleaned in
                 guard cleaned else { return }
                 self?.applyHIDSettings(
                     allowVoiceKeyModeFallback: allowVoiceKeyModeFallback,
@@ -65,7 +65,7 @@ extension BridgeAppModel {
                 neutralizeVoiceKey: shouldNeutralizeNativeVoiceKey,
                 suppressPowerKey: shouldSuppressPowerKey
             )
-            voiceFnTapSession.setEnabled(requestedFnTapMode && accessibilityGranted)
+            voiceTapSession.setEnabled(requestedTapMode && accessibilityGranted)
             startHIDMonitors(
                 powerKeySuppressed: atvvPowerKeySuppressed,
                 forceRestart: forceRestartMonitors,
@@ -89,7 +89,7 @@ extension BridgeAppModel {
         )
         var powerKeySuppressed: Bool
         if requiresOrderedVoiceFn {
-            voiceFnTapSession.setEnabled(false)
+            voiceTapSession.setEnabled(false)
             powerKeySuppressed = applyVoiceFunctionMapping(
                 neutralizeVoiceKey: true,
                 suppressPowerKey: shouldSuppressPowerKey
@@ -98,31 +98,31 @@ extension BridgeAppModel {
                 voiceShortcutStatus = LocalizedMessage("voice_button.status.waiting")
                 AppLogger.shared.write("VOICE KEY ordered_fn waiting reason=native_key_not_neutralized")
             }
-        } else if requestedFnTapMode, accessibilityGranted {
+        } else if requestedTapMode, accessibilityGranted {
             powerKeySuppressed = applyVoiceFunctionMapping(
                 neutralizeVoiceKey: true,
                 suppressPowerKey: shouldSuppressPowerKey
             )
             if voiceFunctionMapper.isVoiceKeyNeutralized {
-                voiceFnTapSession.setEnabled(true)
+                voiceTapSession.setEnabled(true)
             } else if !canFallbackVoiceKeyMode, isStreaming {
                 AppLogger.shared.write(
-                    "VOICE FN TAP mode_preserved reason=voice_active_mapping_failed"
+                    "VOICE TAP mode_preserved reason=voice_active_mapping_failed"
                 )
             } else if !canFallbackVoiceKeyMode {
                 AppLogger.shared.write(
-                    "VOICE FN TAP mode_preserved reason=voice_start_mapping_failed"
+                    "VOICE TAP mode_preserved reason=voice_start_mapping_failed"
                 )
-            } else if HIDMappingRecoveryPolicy.shouldPreserveFnTapPreferenceAfterMappingFailure(
+            } else if HIDMappingRecoveryPolicy.shouldPreserveTapPreferenceAfterMappingFailure(
                 hasMatchingServices: voiceFunctionMapper.hasMatchingServices
             ) {
-                voiceFnTapSession.setEnabled(false)
+                voiceTapSession.setEnabled(false)
                 AppLogger.shared.write(
-                    "VOICE FN TAP mode_pending_mapping reason=no_matching_service"
+                    "VOICE TAP mode_pending_mapping reason=no_matching_service"
                 )
                 scheduleHIDMappingRecoveryIfNeeded()
             } else {
-                voiceFnTapSession.setEnabled(false)
+                voiceTapSession.setEnabled(false)
                 powerKeySuppressed = applyVoiceFunctionMapping(
                     neutralizeVoiceKey: false,
                     suppressPowerKey: shouldSuppressPowerKey
@@ -131,7 +131,7 @@ extension BridgeAppModel {
                     voiceShortcutStatus = LocalizedMessage("voice_button.status.waiting")
                 }
                 AppLogger.shared.write(
-                    "VOICE FN TAP mode_preserved reason=voice_mapping_failed " +
+                    "VOICE TAP mode_preserved reason=voice_mapping_failed " +
                         "hardware_fallback=\(voiceFunctionMapper.isApplied) " +
                         "power_suppressed=\(powerKeySuppressed)"
                 )
@@ -190,16 +190,16 @@ extension BridgeAppModel {
                 )
             }
         } else {
-            voiceFnTapSession.setEnabled(false)
+            voiceTapSession.setEnabled(false)
             powerKeySuppressed = applyVoiceFunctionMapping(
                 neutralizeVoiceKey: false,
                 suppressPowerKey: shouldSuppressPowerKey
             )
-            if requestedFnTapMode, !accessibilityGranted {
+            if requestedTapMode, !accessibilityGranted {
                 voiceShortcutStatus = LocalizedMessage(
                     "connection.voice_key_mode.command_permission"
                 )
-                AppLogger.shared.write("VOICE FN TAP mode_pending_permission")
+                AppLogger.shared.write("VOICE TAP mode_pending_permission")
             }
         }
         startHIDMonitors(

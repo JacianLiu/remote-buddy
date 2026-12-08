@@ -290,10 +290,10 @@ struct T1RemoteProtocolTests {
         let granted = HIDPermissionSnapshot(inputMonitoringGranted: true, accessibilityGranted: true)
         for servicesPresent in [false, true] {
             #expect(BridgeAppModel.shouldReapplyHIDSettingsBeforeVoiceStart(
-                mode: .function, fnTapModeEnabled: false,
+                mode: .function, tapModeEnabled: false,
                 requiresOrderedFn: false, hasHardwareVoiceKey: false,
                 hasMatchingHIDServices: servicesPresent, isVoiceKeyNeutralized: false,
-                currentServicesMatchDesiredMapping: false, fnTapSessionEnabled: false,
+                currentServicesMatchDesiredMapping: false, tapSessionEnabled: false,
                 monitoringInterrupted: false, monitoringConfigurationApplied: true,
                 appliedPermissionSnapshot: granted, currentPermissionSnapshot: granted,
                 requiresT1VoiceKeySuppression: true))
@@ -419,13 +419,13 @@ struct T1RemoteProtocolTests {
 
         let t1HoldZh = OnboardingVoiceGesturePrompt.text(
             for: .hold,
-            fnTapModeEnabled: false,
+            tapModeEnabled: false,
             controlSource: .t1Remote,
             locale: zh
         )
         let xiaomiHoldZh = OnboardingVoiceGesturePrompt.text(
             for: .hold,
-            fnTapModeEnabled: false,
+            tapModeEnabled: false,
             controlSource: .xiaomiRemote,
             locale: zh
         )
@@ -434,13 +434,13 @@ struct T1RemoteProtocolTests {
 
         let t1TapEn = OnboardingVoiceGesturePrompt.text(
             for: .hold,
-            fnTapModeEnabled: true,
+            tapModeEnabled: true,
             controlSource: .t1Remote,
             locale: en
         )
         let t1HoldEn = OnboardingVoiceGesturePrompt.text(
             for: .hold,
-            fnTapModeEnabled: false,
+            tapModeEnabled: false,
             controlSource: .t1Remote,
             locale: en
         )

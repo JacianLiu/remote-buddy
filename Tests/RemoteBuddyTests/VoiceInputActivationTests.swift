@@ -64,9 +64,9 @@ struct VoiceInputActivationTests {
                 edges.append(down)
                 return true
             })
-            model.voiceFnTapSession = model.makeVoiceFnTapSession()
-            model.voiceFnTapSession.setEnabled(true)
-            #expect(model.voiceFnTapSession.startVoice())
+            model.voiceTapSession = model.makeVoiceTapSession()
+            model.voiceTapSession.setEnabled(true)
+            #expect(model.voiceTapSession.startVoice())
         } else {
             #expect(model.updateVoiceKeyState(streaming: true, forceSoftware: true,
                 keySetter: { _, down in edges.append(down); return true }))
@@ -89,7 +89,7 @@ struct VoiceInputActivationTests {
         #expect(model.applicationIntegrationStatus == .cancelled(.targetChanged))
         #expect(inputSource == "previous")
         #expect(!model.voiceKeyLatch.isHeld)
-        #expect(model.voiceFnTapSession.phase == .idle)
+        #expect(model.voiceTapSession.phase == .idle)
     }
 
     @Test(arguments: [false, true])
@@ -132,9 +132,9 @@ struct VoiceInputActivationTests {
                 edges.append(down)
                 return true
             })
-            model.voiceFnTapSession = model.makeVoiceFnTapSession()
-            model.voiceFnTapSession.setEnabled(true)
-            #expect(model.voiceFnTapSession.startVoice())
+            model.voiceTapSession = model.makeVoiceTapSession()
+            model.voiceTapSession.setEnabled(true)
+            #expect(model.voiceTapSession.startVoice())
         } else {
             #expect(model.updateVoiceKeyState(streaming: true, forceSoftware: true,
                 keySetter: { _, down in edges.append(down); return true }))
@@ -149,7 +149,7 @@ struct VoiceInputActivationTests {
         #expect(inputSource == "previous")
         #expect(model.applicationIntegrationStatus == .cancelled(.targetChanged))
         #expect(!model.voiceKeyLatch.isHeld)
-        #expect(model.voiceFnTapSession.phase == .idle)
+        #expect(model.voiceTapSession.phase == .idle)
     }
 
     @Test(arguments: [false, true])
@@ -190,9 +190,9 @@ struct VoiceInputActivationTests {
                 return true
             })
             let clock = ControlledTestScheduler()
-            model.voiceFnTapSession = model.makeVoiceFnTapSession(schedule: clock.voiceSchedule)
-            model.voiceFnTapSession.setEnabled(true)
-            #expect(model.voiceFnTapSession.startVoice())
+            model.voiceTapSession = model.makeVoiceTapSession(schedule: clock.voiceSchedule)
+            model.voiceTapSession.setEnabled(true)
+            #expect(model.voiceTapSession.startVoice())
             clock.runAll()
         } else {
             #expect(!model.updateVoiceKeyState(streaming: true, forceSoftware: true,
@@ -203,7 +203,7 @@ struct VoiceInputActivationTests {
         #expect(inputSource == "previous")
         #expect(model.applicationIntegrationStatus == .cancelled(.actionFailed))
         #expect(!model.voiceKeyLatch.isHeld)
-        #expect(model.voiceFnTapSession.phase == .idle)
+        #expect(model.voiceTapSession.phase == .idle)
     }
 
     @Test func dictationRechecksNonIntegratedForegroundBeforeSecondTap() throws {
@@ -222,16 +222,16 @@ struct VoiceInputActivationTests {
             return true
         })
         let clock = ControlledTestScheduler()
-        model.voiceFnTapSession = model.makeVoiceFnTapSession(schedule: clock.voiceSchedule)
-        model.voiceFnTapSession.setEnabled(true)
-        #expect(model.voiceFnTapSession.startVoice())
+        model.voiceTapSession = model.makeVoiceTapSession(schedule: clock.voiceSchedule)
+        model.voiceTapSession.setEnabled(true)
+        #expect(model.voiceTapSession.startVoice())
         clock.advance(to: 280)
         #expect(edges == [true, false])
 
         foreground = ("com.apple.Notes", 43)
         clock.advance(to: 540)
         #expect(edges == [true, false])
-        #expect(model.voiceFnTapSession.phase == .idle)
+        #expect(model.voiceTapSession.phase == .idle)
         #expect(model.applicationIntegrationStatus == .cancelled(.targetChanged))
     }
 
@@ -287,12 +287,12 @@ struct VoiceInputActivationTests {
             return true
         })
         let clock = ControlledTestScheduler()
-        model.voiceFnTapSession = model.makeVoiceFnTapSession(schedule: clock.voiceSchedule)
-        model.voiceFnTapSession.setEnabled(true)
-        #expect(model.voiceFnTapSession.startVoice())
+        model.voiceTapSession = model.makeVoiceTapSession(schedule: clock.voiceSchedule)
+        model.voiceTapSession.setEnabled(true)
+        #expect(model.voiceTapSession.startVoice())
         clock.runAll()
         #expect(edges == [true, false])
-        model.voiceFnTapSession.setEnabled(false)
+        model.voiceTapSession.setEnabled(false)
         #expect(source == target)
     }
 
@@ -615,11 +615,11 @@ struct VoiceInputActivationTests {
     }
 
     @Test func orderedHardwareFnRequiresNeutralizationAndPostingPermission() {
-        #expect(OrderedVoiceActivationPolicy.needsSoftwareFn(mode: .function, fnTapEnabled: false,
+        #expect(OrderedVoiceActivationPolicy.needsSoftwareFn(mode: .function, tapModeEnabled: false,
             preferredInputSourceID: "weixin"))
-        #expect(!OrderedVoiceActivationPolicy.needsSoftwareFn(mode: .function, fnTapEnabled: true,
+        #expect(!OrderedVoiceActivationPolicy.needsSoftwareFn(mode: .function, tapModeEnabled: true,
             preferredInputSourceID: "weixin"))
-        #expect(!OrderedVoiceActivationPolicy.needsSoftwareFn(mode: .function, fnTapEnabled: false,
+        #expect(!OrderedVoiceActivationPolicy.needsSoftwareFn(mode: .function, tapModeEnabled: false,
             preferredInputSourceID: nil))
         #expect(!BridgeAppModel.canStartBluetoothVoice(mode: .function, isVoiceKeyNeutralized: false,
             accessibilityGranted: true, requiresOrderedFn: true))
@@ -704,7 +704,7 @@ struct VoiceInputActivationTests {
         let settings = model.settings
         let original = VoiceKeyMode.suggestedShortcut
         settings.voiceKeyMode = original
-        settings.voiceFnTapModeEnabled = true
+        settings.voiceTapModeEnabled = true
         settings.hideAllActionFeedback = true
         model.started = true
         defer { model.started = false }
@@ -728,7 +728,7 @@ struct VoiceInputActivationTests {
         #expect(refreshes == 1)
         #expect(settings.effectiveVoiceKeyMode == alternate)
         #expect(settings.selectedVoiceTrigger.voiceKeyMode == original)
-        #expect(settings.effectiveVoiceFnTapModeEnabled)
+        #expect(settings.effectiveVoiceTapModeEnabled)
         #expect(!model.isStreaming && !model.voiceSession.isActive)
         #expect(AppSettings(defaults: defaults).effectiveVoiceKeyMode == original)
 
@@ -738,7 +738,7 @@ struct VoiceInputActivationTests {
         model.endVoiceSessionIfNeeded(flushAudio: false, applyPendingMappings: { refreshes += 1 })
         #expect(refreshes == 2)
         #expect(settings.effectiveVoiceKeyMode == original)
-        #expect(settings.voiceFnTapModeEnabled)
+        #expect(settings.voiceTapModeEnabled)
     }
 
     @Test func temporaryVoiceShortcutRejectsMissingHotkeysAndBuiltInDictation() {
@@ -1093,7 +1093,7 @@ struct VoiceInputActivationTests {
         for (tool, mode, tapMode, forceSoftware) in cases {
             model.settings.setOnboardingVoiceTool(tool)
             model.settings.voiceKeyMode = mode
-            model.settings.voiceFnTapModeEnabled = tapMode
+            model.settings.voiceTapModeEnabled = tapMode
             model.unavailableVoiceToolPrompt = nil
             var posted: [Bool] = []
             var completionResult: Bool?
@@ -1114,7 +1114,7 @@ struct VoiceInputActivationTests {
         available = true
         model.settings.setOnboardingVoiceTool(.chatterfly)
         model.settings.voiceKeyMode = .suggestedShortcut
-        model.settings.voiceFnTapModeEnabled = false
+        model.settings.voiceTapModeEnabled = false
         model.unavailableVoiceToolPrompt = nil
         var posted: [Bool] = []
         #expect(model.updateVoiceKeyState(

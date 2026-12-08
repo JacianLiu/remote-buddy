@@ -1,13 +1,13 @@
 import Testing
 @testable import RemoteBuddy
 
-@Suite("Fn quick release")
-struct VoiceFnQuickReleaseTests {
+@Suite("Voice tap quick release")
+struct VoiceTapQuickReleaseTests {
     @Test func releaseBeforeStartDelayCancelsBothPulsesAndStaleCallbacks() {
         let clock = ControlledTestScheduler()
         var edges: [Bool] = []
         var samples: [[Int16]] = []
-        let session = VoiceFnTapSessionController(schedule: clock.voiceSchedule,
+        let session = VoiceTapSessionController(schedule: clock.voiceSchedule,
             setTriggerPressed: { edges.append($0); return true }, enqueueAudio: { samples.append($0) },
             drainAudio: { _, done in done() }, onFailure: { _ in Issue.record("Unexpected failure") })
         session.setEnabled(true)

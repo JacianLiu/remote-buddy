@@ -47,7 +47,7 @@ struct ApplicationTerminationTests {
 
     @Test func quitAllowsNormalDrainFallbackBeforeItsFinalDeadline() {
         let clock = ControlledTestScheduler()
-        let session = VoiceFnTapSessionController(schedule: clock.voiceSchedule,
+        let session = VoiceTapSessionController(schedule: clock.voiceSchedule,
             setTriggerPressed: { _ in true }, enqueueAudio: { _ in },
             drainAudio: { _, _ in }, onFailure: { _ in Issue.record("Unexpected failure") },
             pendingPlaybackDuration: { 5 })

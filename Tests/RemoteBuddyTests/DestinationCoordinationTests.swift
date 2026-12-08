@@ -142,7 +142,7 @@ struct DestinationCoordinationTests {
 
     @Test func openingWeChatDoesNotBlockSubsequentVoiceDestinationValidationInTapMode() {
         let settings = AppSettings(defaults: EphemeralUserDefaults())
-        settings.voiceFnTapModeEnabled = true
+        settings.voiceTapModeEnabled = true
         let model = BridgeAppModel(settings: settings, initialAudioDevices: [])
         let clock = ControlledTestScheduler()
         model.voiceInputDestinationCoordinator = VoiceInputDestinationCoordinator(

@@ -102,7 +102,7 @@ extension BridgeAppModel {
               !candidate.binding.identity.isStandard || descriptor.standardHIDIdentity == candidate.binding.identity,
               RemoteHIDCandidate.available().contains(candidate),
               !isStreaming, !voiceKeyLatch.isHeld,
-              !voiceFnTapSession.requiresCleanupBeforeMapping else { return false }
+              !voiceTapSession.requiresCleanupBeforeMapping else { return false }
         guard settings.bindCompatibleHID(candidate.binding, to: profileID) else {
             return settings.remoteDeviceProfiles.contains {
                 $0.id == profileID && $0.hidFingerprint == candidate.id &&

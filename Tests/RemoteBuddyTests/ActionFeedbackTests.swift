@@ -283,13 +283,13 @@ struct ActionFeedbackTests {
     }
 
     @Test(arguments: [false, true])
-    @MainActor func focusInputDefersFeedbackUntilAsyncCompletion(fnTapModeEnabled: Bool) throws {
+    @MainActor func focusInputDefersFeedbackUntilAsyncCompletion(tapModeEnabled: Bool) throws {
         let defaults = EphemeralUserDefaults()
 
         let settings = AppSettings(defaults: defaults)
         settings.hideAllActionFeedback = false
         settings.hideSuccessActionFeedback = false
-        settings.voiceFnTapModeEnabled = fnTapModeEnabled
+        settings.voiceTapModeEnabled = tapModeEnabled
 
         var recordedLogs: [String] = []
         let center = ActionFeedbackCenter(
@@ -381,13 +381,13 @@ struct ActionFeedbackTests {
     }
 
     @Test(arguments: [false, true])
-    @MainActor func applicationLaunchesReportMissingTargetsAndAsyncFailures(fnTapModeEnabled: Bool) throws {
+    @MainActor func applicationLaunchesReportMissingTargetsAndAsyncFailures(tapModeEnabled: Bool) throws {
         let defaults = EphemeralUserDefaults()
 
         let settings = AppSettings(defaults: defaults)
         settings.hideAllActionFeedback = false
         settings.hideSuccessActionFeedback = false
-        settings.voiceFnTapModeEnabled = fnTapModeEnabled
+        settings.voiceTapModeEnabled = tapModeEnabled
 
         let center = ActionFeedbackCenter(now: Date.init, log: { _ in }, pasteboardWriter: { _ in true })
         center.configureStandardActions(openSystemSettings: {}, reselectAction: {})

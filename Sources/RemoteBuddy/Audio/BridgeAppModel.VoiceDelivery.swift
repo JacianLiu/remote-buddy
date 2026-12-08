@@ -70,7 +70,7 @@ extension BridgeAppModel {
         )
     }
 
-    func enqueueVoiceFnTapAudio(_ samples: [Int16], isPreRoll: Bool = false) {
+    func enqueueVoiceTapAudio(_ samples: [Int16], isPreRoll: Bool = false) {
         let deliveryGeneration = voiceSession.voiceAudioDeliveryDiagnostic.generation
         let accepted = audio.output.enqueue(
             samples: samples,
@@ -172,7 +172,7 @@ extension BridgeAppModel {
             return false
         }
         // Tap conversion owns the full shortcut transaction; do not also hold its keys.
-        if streaming && settings.effectiveVoiceFnTapModeEnabled {
+        if streaming && settings.effectiveVoiceTapModeEnabled {
             completion(true)
             return true
         }

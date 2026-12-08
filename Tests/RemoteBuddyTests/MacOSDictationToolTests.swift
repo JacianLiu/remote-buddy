@@ -8,8 +8,8 @@ struct MacOSDictationToolTests {
         validateStart: @escaping () -> Bool = { true },
         edges: @escaping (Bool) -> Void,
         samples: @escaping ([Int16]) -> Void = { _ in }
-    ) -> VoiceFnTapSessionController {
-        let session = VoiceFnTapSessionController(startTapCount: { 2 }, schedule: clock.voiceSchedule,
+    ) -> VoiceTapSessionController {
+        let session = VoiceTapSessionController(startTapCount: { 2 }, schedule: clock.voiceSchedule,
             validateStart: validateStart,
             setTriggerPressed: { edges($0); return true }, enqueueAudio: samples,
             drainAudio: { _, done in done() }, onFailure: { _ in Issue.record("Unexpected failure") })
@@ -71,7 +71,7 @@ struct MacOSDictationToolTests {
         #expect(session.phase == .idle)
     }
 
-    @Test func dictationUsesFnTapConversionWithAToggleBinding() throws {
+    @Test func dictationUsesTapConversionWithAToggleBinding() throws {
         #expect(OnboardingVoiceTool.macosDictation.functionKeyStartTapCount == 2)
         #expect(OnboardingVoiceTool.other.functionKeyStartTapCount == 1)
         #expect(!OnboardingVoiceTool.macosDictation.supportsHoldVoiceRecording)
@@ -81,7 +81,7 @@ struct MacOSDictationToolTests {
         ))
         #expect(plan.binding.shortcut == .function)
         #expect(plan.binding.gestureMode == .toggle)
-        #expect(plan.fnTapModeEnabled)
+        #expect(plan.tapModeEnabled)
     }
 
     @Test(arguments: [280, 290, 310, 419])

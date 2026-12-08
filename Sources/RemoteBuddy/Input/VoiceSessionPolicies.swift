@@ -14,7 +14,7 @@ enum RemoteInputSource: String, Codable, CaseIterable, Hashable {
 
 enum BluetoothVoiceStopPolicy {
     /// Remote stop ends capture but must not discard PCM already scheduled for playback.
-    static func shouldFlushAudio(handledByFnTapMode _: Bool) -> Bool {
+    static func shouldFlushAudio(handledByTapMode _: Bool) -> Bool {
         false
     }
 }
@@ -39,9 +39,9 @@ enum VoiceKeySessionPreservationPolicy {
 }
 
 enum OrderedVoiceActivationPolicy {
-    static func needsSoftwareFn(mode: VoiceKeyMode, fnTapEnabled: Bool,
+    static func needsSoftwareFn(mode: VoiceKeyMode, tapModeEnabled: Bool,
                                preferredInputSourceID: String?) -> Bool {
-        mode == .function && !fnTapEnabled && preferredInputSourceID != nil
+        mode == .function && !tapModeEnabled && preferredInputSourceID != nil
     }
 }
 

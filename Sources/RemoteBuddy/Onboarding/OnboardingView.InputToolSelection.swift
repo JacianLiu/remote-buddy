@@ -33,7 +33,7 @@ extension OnboardingView {
                 Text(localization.text("onboarding.voice_tool.hold_required"))
                     .foregroundStyle(.orange)
                 onboardingActionButton(id: "voice-tool.enable-hold") {
-                    settings.selectOnboardingFnTapMode(false)
+                    settings.selectOnboardingTapMode(false)
                     stageCurrentDocumentedPairingPlanIfPossible()
                 } label: { Text(localization.text("onboarding.voice_tool.enable_hold")) }
                 .buttonStyle(.borderedProminent)
@@ -46,7 +46,7 @@ extension OnboardingView {
                     .foregroundStyle(.orange)
                 HStack {
                     onboardingActionButton(id: "voice-tool.enable-tap") {
-                        settings.selectOnboardingFnTapMode(true)
+                        settings.selectOnboardingTapMode(true)
                         stageCurrentDocumentedPairingPlanIfPossible()
                     } label: { Text(localization.text("onboarding.voice_tool.enable_tap")) }
                     .buttonStyle(.borderedProminent)
@@ -180,12 +180,12 @@ extension OnboardingView {
             }
         }
 
-        if proposedPairingPlan?.fnTapModeEnabled == true {
+        if proposedPairingPlan?.tapModeEnabled == true {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "arrow.triangle.2.circlepath")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Color.accentColor)
-                Text(verbatim: fnTapExplanationText(fallbackKey: "onboarding.voice_tool.fn_tap_banner"))
+                Text(verbatim: tapExplanationText(fallbackKey: "onboarding.voice_tool.tap_banner"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -13,7 +13,7 @@ struct SessionRecoveryTests {
     @Test func disabledSessionCompletesCleanupWithoutWaitingForLostRemoteStop() {
         let scheduler = ControlledTestScheduler()
         var completions = 0
-        let session = VoiceFnTapSessionController(startDelay: 0,
+        let session = VoiceTapSessionController(startDelay: 0,
             schedule: { delay, action in
                 let task = scheduler.schedule(afterMilliseconds: UInt64(delay * 1000), repeatingEveryMilliseconds: nil, action)
                 return ScheduledOperation(cancellation: { task.cancel() })

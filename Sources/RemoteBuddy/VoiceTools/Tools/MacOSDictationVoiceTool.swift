@@ -14,8 +14,8 @@ enum MacOSDictationVoiceTool {
         functionKeyStartTapCount: 2,
         // Dictation needs 🌐 assigned to it, so the generic "release system Fn" step does not apply.
         appendsSystemFunctionKeyStepWhenUsingFn: false,
-        fnTapExplanationKey: "onboarding.voice_tool.dictation_fn_tap_explanation",
-        t1FnTapExplanationKey: "onboarding.voice_tool.t1_dictation_fn_tap_explanation",
+        tapExplanationKey: "onboarding.voice_tool.dictation_tap_explanation",
+        t1TapExplanationKey: "onboarding.voice_tool.t1_dictation_tap_explanation",
         guideSteps: [
             VoiceToolGuideStepSpec(
                 id: 1,

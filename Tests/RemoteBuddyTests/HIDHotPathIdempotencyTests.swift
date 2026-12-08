@@ -61,8 +61,8 @@ struct HIDHotPathIdempotencyTests {
             model.voiceSession.end()
         }
 
-        func cleanup(expectNoFnTapLogs: Bool = true) {
-            if expectNoFnTapLogs {
+        func cleanup(expectNoTapLogs: Bool = true) {
+            if expectNoTapLogs {
                 #expect(counters.logs.isEmpty)
             }
             model.releaseVoiceKeyIfNeeded()
@@ -112,7 +112,7 @@ struct HIDHotPathIdempotencyTests {
         modelType: RemoteModel = .rc001,
         voiceKeyMode: VoiceKeyMode = .function,
         voiceTool: OnboardingVoiceTool = .unselected,
-        voiceFnTapModeEnabled: Bool = false,
+        voiceTapModeEnabled: Bool = false,
         hasMatchingHIDServices: Bool = true,
         secondaryServiceEnabled: Bool = false,
         initialPermissionSnapshot: HIDPermissionSnapshot = HIDPermissionSnapshot(
@@ -126,7 +126,7 @@ struct HIDHotPathIdempotencyTests {
         settings.setAllApplicationIntegrations(enabled: false)
         settings.voiceKeyMode = voiceKeyMode
         settings.setOnboardingVoiceTool(voiceTool)
-        settings.voiceFnTapModeEnabled = voiceFnTapModeEnabled
+        settings.voiceTapModeEnabled = voiceTapModeEnabled
 
         let bridgeID = UUID()
         let secondaryBridgeID: UUID? = configureSecondProfile ? UUID() : nil
@@ -234,7 +234,7 @@ struct HIDHotPathIdempotencyTests {
             counters: counters
         )
         model.voiceKeyStateSetter = { _, _ in true }
-        model.voiceFnTapSession = VoiceFnTapSessionController(
+        model.voiceTapSession = VoiceTapSessionController(
             setTriggerPressed: { _ in true },
             enqueueAudio: { _ in },
             drainAudio: { _, completion in completion() },
@@ -285,13 +285,13 @@ struct HIDHotPathIdempotencyTests {
         // Plain Fn skips reapplication when power-key suppression matches live services or no HID services exist, and recovers when services mismatch.
         #expect(!BridgeAppModel.shouldReapplyHIDSettingsBeforeVoiceStart(
             mode: .function,
-            fnTapModeEnabled: false,
+            tapModeEnabled: false,
             requiresOrderedFn: false,
             hasHardwareVoiceKey: true,
             hasMatchingHIDServices: true,
             isVoiceKeyNeutralized: false,
             currentServicesMatchDesiredMapping: true,
-            fnTapSessionEnabled: false,
+            tapSessionEnabled: false,
             monitoringInterrupted: false,
             monitoringConfigurationApplied: true,
             appliedPermissionSnapshot: granted,
@@ -299,13 +299,13 @@ struct HIDHotPathIdempotencyTests {
         ))
         #expect(!BridgeAppModel.shouldReapplyHIDSettingsBeforeVoiceStart(
             mode: .function,
-            fnTapModeEnabled: false,
+            tapModeEnabled: false,
             requiresOrderedFn: false,
             hasHardwareVoiceKey: true,
             hasMatchingHIDServices: false,
             isVoiceKeyNeutralized: false,
             currentServicesMatchDesiredMapping: false,
-            fnTapSessionEnabled: false,
+            tapSessionEnabled: false,
             monitoringInterrupted: false,
             monitoringConfigurationApplied: true,
             appliedPermissionSnapshot: granted,
@@ -313,13 +313,13 @@ struct HIDHotPathIdempotencyTests {
         ))
         #expect(BridgeAppModel.shouldReapplyHIDSettingsBeforeVoiceStart(
             mode: .function,
-            fnTapModeEnabled: false,
+            tapModeEnabled: false,
             requiresOrderedFn: false,
             hasHardwareVoiceKey: true,
             hasMatchingHIDServices: true,
             isVoiceKeyNeutralized: false,
             currentServicesMatchDesiredMapping: false,
-            fnTapSessionEnabled: false,
+            tapSessionEnabled: false,
             monitoringInterrupted: false,
             monitoringConfigurationApplied: true,
             appliedPermissionSnapshot: granted,
@@ -329,13 +329,13 @@ struct HIDHotPathIdempotencyTests {
         // Steady-state ordered-Fn (e.g. Weixin) skips reapplication when neutralized and healthy.
         #expect(!BridgeAppModel.shouldReapplyHIDSettingsBeforeVoiceStart(
             mode: .function,
-            fnTapModeEnabled: false,
+            tapModeEnabled: false,
             requiresOrderedFn: true,
             hasHardwareVoiceKey: true,
             hasMatchingHIDServices: true,
             isVoiceKeyNeutralized: true,
             currentServicesMatchDesiredMapping: true,
-            fnTapSessionEnabled: false,
+            tapSessionEnabled: false,
             monitoringInterrupted: false,
             monitoringConfigurationApplied: true,
             appliedPermissionSnapshot: granted,
@@ -345,13 +345,13 @@ struct HIDHotPathIdempotencyTests {
         // Missing neutralization, service mismatch, interrupted monitoring, missing config, or permission changes trigger recovery.
         #expect(BridgeAppModel.shouldReapplyHIDSettingsBeforeVoiceStart(
             mode: .function,
-            fnTapModeEnabled: false,
+            tapModeEnabled: false,
             requiresOrderedFn: true,
             hasHardwareVoiceKey: true,
             hasMatchingHIDServices: true,
             isVoiceKeyNeutralized: true,
             currentServicesMatchDesiredMapping: false,
-            fnTapSessionEnabled: false,
+            tapSessionEnabled: false,
             monitoringInterrupted: false,
             monitoringConfigurationApplied: true,
             appliedPermissionSnapshot: granted,
@@ -359,13 +359,13 @@ struct HIDHotPathIdempotencyTests {
         ))
         #expect(BridgeAppModel.shouldReapplyHIDSettingsBeforeVoiceStart(
             mode: .function,
-            fnTapModeEnabled: false,
+            tapModeEnabled: false,
             requiresOrderedFn: true,
             hasHardwareVoiceKey: true,
             hasMatchingHIDServices: true,
             isVoiceKeyNeutralized: false,
             currentServicesMatchDesiredMapping: true,
-            fnTapSessionEnabled: false,
+            tapSessionEnabled: false,
             monitoringInterrupted: false,
             monitoringConfigurationApplied: true,
             appliedPermissionSnapshot: granted,
@@ -373,13 +373,13 @@ struct HIDHotPathIdempotencyTests {
         ))
         #expect(BridgeAppModel.shouldReapplyHIDSettingsBeforeVoiceStart(
             mode: .function,
-            fnTapModeEnabled: false,
+            tapModeEnabled: false,
             requiresOrderedFn: true,
             hasHardwareVoiceKey: true,
             hasMatchingHIDServices: true,
             isVoiceKeyNeutralized: true,
             currentServicesMatchDesiredMapping: true,
-            fnTapSessionEnabled: false,
+            tapSessionEnabled: false,
             monitoringInterrupted: true,
             monitoringConfigurationApplied: true,
             appliedPermissionSnapshot: granted,
@@ -387,13 +387,13 @@ struct HIDHotPathIdempotencyTests {
         ))
         #expect(BridgeAppModel.shouldReapplyHIDSettingsBeforeVoiceStart(
             mode: .function,
-            fnTapModeEnabled: false,
+            tapModeEnabled: false,
             requiresOrderedFn: true,
             hasHardwareVoiceKey: true,
             hasMatchingHIDServices: true,
             isVoiceKeyNeutralized: true,
             currentServicesMatchDesiredMapping: true,
-            fnTapSessionEnabled: false,
+            tapSessionEnabled: false,
             monitoringInterrupted: false,
             monitoringConfigurationApplied: false,
             appliedPermissionSnapshot: granted,
@@ -401,13 +401,13 @@ struct HIDHotPathIdempotencyTests {
         ))
         #expect(BridgeAppModel.shouldReapplyHIDSettingsBeforeVoiceStart(
             mode: .function,
-            fnTapModeEnabled: false,
+            tapModeEnabled: false,
             requiresOrderedFn: true,
             hasHardwareVoiceKey: true,
             hasMatchingHIDServices: true,
             isVoiceKeyNeutralized: true,
             currentServicesMatchDesiredMapping: true,
-            fnTapSessionEnabled: false,
+            tapSessionEnabled: false,
             monitoringInterrupted: false,
             monitoringConfigurationApplied: true,
             appliedPermissionSnapshot: deniedAccessibility,
@@ -417,13 +417,13 @@ struct HIDHotPathIdempotencyTests {
         // Chromecast remote (no hardware voice key) does not flap when no Xiaomi HID service exists.
         #expect(!BridgeAppModel.shouldReapplyHIDSettingsBeforeVoiceStart(
             mode: .leftCommand,
-            fnTapModeEnabled: false,
+            tapModeEnabled: false,
             requiresOrderedFn: false,
             hasHardwareVoiceKey: false,
             hasMatchingHIDServices: false,
             isVoiceKeyNeutralized: false,
             currentServicesMatchDesiredMapping: false,
-            fnTapSessionEnabled: false,
+            tapSessionEnabled: false,
             monitoringInterrupted: false,
             monitoringConfigurationApplied: true,
             appliedPermissionSnapshot: granted,
@@ -433,13 +433,13 @@ struct HIDHotPathIdempotencyTests {
         // Hardware-key remote (.leftCommand) forces reapplication when neutralization is missing even before HID services appear.
         #expect(BridgeAppModel.shouldReapplyHIDSettingsBeforeVoiceStart(
             mode: .leftCommand,
-            fnTapModeEnabled: false,
+            tapModeEnabled: false,
             requiresOrderedFn: false,
             hasHardwareVoiceKey: true,
             hasMatchingHIDServices: false,
             isVoiceKeyNeutralized: false,
             currentServicesMatchDesiredMapping: false,
-            fnTapSessionEnabled: false,
+            tapSessionEnabled: false,
             monitoringInterrupted: false,
             monitoringConfigurationApplied: true,
             appliedPermissionSnapshot: granted,
@@ -449,13 +449,13 @@ struct HIDHotPathIdempotencyTests {
         // Fn-tap mode requires session activation only when Accessibility is granted and session is disabled.
         #expect(BridgeAppModel.shouldReapplyHIDSettingsBeforeVoiceStart(
             mode: .function,
-            fnTapModeEnabled: true,
+            tapModeEnabled: true,
             requiresOrderedFn: false,
             hasHardwareVoiceKey: false,
             hasMatchingHIDServices: false,
             isVoiceKeyNeutralized: false,
             currentServicesMatchDesiredMapping: false,
-            fnTapSessionEnabled: false,
+            tapSessionEnabled: false,
             monitoringInterrupted: false,
             monitoringConfigurationApplied: true,
             appliedPermissionSnapshot: granted,
@@ -463,13 +463,13 @@ struct HIDHotPathIdempotencyTests {
         ))
         #expect(!BridgeAppModel.shouldReapplyHIDSettingsBeforeVoiceStart(
             mode: .function,
-            fnTapModeEnabled: true,
+            tapModeEnabled: true,
             requiresOrderedFn: false,
             hasHardwareVoiceKey: false,
             hasMatchingHIDServices: false,
             isVoiceKeyNeutralized: false,
             currentServicesMatchDesiredMapping: false,
-            fnTapSessionEnabled: false,
+            tapSessionEnabled: false,
             monitoringInterrupted: false,
             monitoringConfigurationApplied: true,
             appliedPermissionSnapshot: deniedAccessibility,
@@ -477,13 +477,13 @@ struct HIDHotPathIdempotencyTests {
         ))
         #expect(!BridgeAppModel.shouldReapplyHIDSettingsBeforeVoiceStart(
             mode: .function,
-            fnTapModeEnabled: true,
+            tapModeEnabled: true,
             requiresOrderedFn: false,
             hasHardwareVoiceKey: true,
             hasMatchingHIDServices: true,
             isVoiceKeyNeutralized: true,
             currentServicesMatchDesiredMapping: true,
-            fnTapSessionEnabled: true,
+            tapSessionEnabled: true,
             monitoringInterrupted: false,
             monitoringConfigurationApplied: true,
             appliedPermissionSnapshot: granted,
@@ -943,18 +943,18 @@ struct HIDHotPathIdempotencyTests {
         #expect(counters.recordedWrites.last?.mappings.contains(RemoteHIDKeyMappingPolicy.neutralRemoteVoiceKey) == true)
     }
 
-    @Test func transientEmptyServicesAndFailedVoiceStartWritePreserveFnTapMode() throws {
+    @Test func transientEmptyServicesAndFailedVoiceStartWritePreserveTapMode() throws {
         let harness = try makeHarness(
             voiceKeyMode: .function,
             voiceTool: .unselected,
-            voiceFnTapModeEnabled: true,
+            voiceTapModeEnabled: true,
             hasMatchingHIDServices: true
         )
         defer { harness.cleanup() }
         let model = harness.model
         let counters = harness.counters
 
-        #expect(harness.settings.voiceFnTapModeEnabled)
+        #expect(harness.settings.voiceTapModeEnabled)
         #expect(model.voiceFunctionMapper.isVoiceKeyNeutralized)
 
         // HID service disappearance resets all applied flags so hardware remotes wait for re-neutralization,
@@ -969,7 +969,7 @@ struct HIDHotPathIdempotencyTests {
         #expect(!model.voiceFunctionMapper.isPowerKeySuppressed)
         #expect(model.voiceFunctionMapper.powerSuppressedLocationIDs == nil)
         #expect(!model.voiceFunctionMapper.isVoiceKeyNeutralized)
-        #expect(harness.settings.voiceFnTapModeEnabled)
+        #expect(harness.settings.voiceTapModeEnabled)
         #expect(counters.setMappingsCount == writesBeforeJitter)
 
         // While the hardware remote's HID service is still absent, Bluetooth voice start is rejected
@@ -977,7 +977,7 @@ struct HIDHotPathIdempotencyTests {
         model.bluetoothBridgeDidStartVoice(harness.bridge)
         #expect(!model.voiceSession.isActive)
         harness.endVoiceSession()
-        #expect(harness.settings.voiceFnTapModeEnabled)
+        #expect(harness.settings.voiceTapModeEnabled)
         #expect(!model.voiceFunctionMapper.isVoiceKeyNeutralized)
 
         // Returning service sees cleared appliedConfiguration and reapplies once; subsequent voice press reuses it.
@@ -987,7 +987,7 @@ struct HIDHotPathIdempotencyTests {
         harness.startAndVerifyVoice()
         #expect(counters.setMappingsCount == writesBeforeJitter + 1)
         #expect(counters.recordedWrites.last?.mappings.contains(RemoteHIDKeyMappingPolicy.neutralRemoteVoiceKey) == true)
-        #expect(harness.settings.voiceFnTapModeEnabled)
+        #expect(harness.settings.voiceTapModeEnabled)
         #expect(model.voiceFunctionMapper.isVoiceKeyNeutralized)
         harness.startAndVerifyVoice()
         #expect(counters.setMappingsCount == writesBeforeJitter + 1)
@@ -1000,7 +1000,7 @@ struct HIDHotPathIdempotencyTests {
         model.bluetoothBridgeDidStartVoice(harness.bridge)
         #expect(!model.voiceSession.isActive)
         harness.endVoiceSession()
-        #expect(harness.settings.voiceFnTapModeEnabled)
+        #expect(harness.settings.voiceTapModeEnabled)
         #expect(!model.voiceFunctionMapper.isVoiceKeyNeutralized)
     }
 
@@ -1457,7 +1457,7 @@ struct HIDHotPathIdempotencyTests {
     }
 
     @Test(arguments: [UInt32(9), nil] as [UInt32?])
-    func revokingAccessibilityWithPendingFnTapReleaseRestoresPowerWhilePreservingVoiceMapping(
+    func revokingAccessibilityWithPendingTapReleaseRestoresPowerWhilePreservingVoiceMapping(
         locationID: UInt32?
     ) throws {
         let originalPower = HIDUsageMapping(
@@ -1468,11 +1468,11 @@ struct HIDHotPathIdempotencyTests {
             configureProfile: true,
             modelType: .rc001,
             voiceKeyMode: .function,
-            voiceFnTapModeEnabled: true,
+            voiceTapModeEnabled: true,
             hasMatchingHIDServices: true,
             initialHIDMappings: [originalPower]
         )
-        defer { harness.cleanup(expectNoFnTapLogs: false) }
+        defer { harness.cleanup(expectNoTapLogs: false) }
         let model = harness.model
         let settings = harness.settings
         let counters = harness.counters
@@ -1480,7 +1480,7 @@ struct HIDHotPathIdempotencyTests {
 
         let clock = ControlledTestScheduler()
         var canRelease = false
-        model.voiceFnTapSession = VoiceFnTapSessionController(
+        model.voiceTapSession = VoiceTapSessionController(
             startDelay: 0,
             tapDuration: 0.1,
             schedule: clock.voiceSchedule,
@@ -1498,19 +1498,19 @@ struct HIDHotPathIdempotencyTests {
         #expect(counters.hidMappings.contains(RemoteHIDKeyMappingPolicy.neutralRemoteVoiceKey))
 
         // Start a Fn-tap voice session whose release fails, leaving cleanup pending.
-        #expect(model.voiceFnTapSession.startVoice())
+        #expect(model.voiceTapSession.startVoice())
         clock.advance(to: 100)
-        #expect(model.voiceFnTapSession.requiresCleanupBeforeMapping)
+        #expect(model.voiceTapSession.requiresCleanupBeforeMapping)
 
         // Disable Fn tap mode and revoke Accessibility before release succeeds.
-        settings.voiceFnTapModeEnabled = false
+        settings.voiceTapModeEnabled = false
         counters.permissionSnapshot = HIDPermissionSnapshot(
             inputMonitoringGranted: true,
             accessibilityGranted: false
         )
         model.refreshHIDAfterPermissionChange()
 
-        #expect(model.voiceFnTapSession.requiresCleanupBeforeMapping)
+        #expect(model.voiceTapSession.requiresCleanupBeforeMapping)
         #expect(!model.hidEventSuppressor.isRunning)
         #expect(model.hidMonitors.values.allSatisfy { !$0.isMonitoring })
         #expect(model.discoveryHIDMonitor?.isMonitoring != true)
@@ -1529,7 +1529,7 @@ struct HIDHotPathIdempotencyTests {
         model.refreshHIDAfterPermissionChange()
         clock.advance(to: 1200)
 
-        #expect(!model.voiceFnTapSession.requiresCleanupBeforeMapping)
+        #expect(!model.voiceTapSession.requiresCleanupBeforeMapping)
         #expect(model.voiceFunctionMapper.isPowerKeySuppressed == (locationID != nil))
         #expect(counters.hidMappings.contains(RemoteHIDKeyMappingPolicy.suppressedRemotePowerKey))
         #expect(!model.voiceFunctionMapper.isVoiceKeyNeutralized)
@@ -1542,23 +1542,23 @@ struct HIDHotPathIdempotencyTests {
             modelType: .rc001,
             voiceKeyMode: .function,
             voiceTool: .typeless,
-            voiceFnTapModeEnabled: true,
+            voiceTapModeEnabled: true,
             hasMatchingHIDServices: true
         )
-        defer { harness.cleanup(expectNoFnTapLogs: false) }
+        defer { harness.cleanup(expectNoTapLogs: false) }
         let model = harness.model
         let settings = harness.settings
         let counters = harness.counters
 
-        #expect(settings.voiceFnTapModeEnabled)
-        #expect(model.voiceFnTapSession.isEnabled)
+        #expect(settings.voiceTapModeEnabled)
+        #expect(model.voiceTapSession.isEnabled)
 
         // Tap failure (start or stop) must preserve the user's tap mode preference.
-        model.handleVoiceFnTapFailure(.startTapFailed)
-        #expect(settings.voiceFnTapModeEnabled)
-        #expect(model.voiceFnTapSession.isEnabled)
-        model.handleVoiceFnTapFailure(.stopTapFailed)
-        #expect(settings.voiceFnTapModeEnabled)
+        model.handleVoiceTapFailure(.startTapFailed)
+        #expect(settings.voiceTapModeEnabled)
+        #expect(model.voiceTapSession.isEnabled)
+        model.handleVoiceTapFailure(.stopTapFailed)
+        #expect(settings.voiceTapModeEnabled)
 
         // Revoking Accessibility pauses the runtime tap session without clearing the stored setting,
         // and restoring Accessibility automatically resumes the tap session.
@@ -1567,16 +1567,16 @@ struct HIDHotPathIdempotencyTests {
             accessibilityGranted: false
         )
         model.refreshHIDAfterPermissionChange()
-        #expect(settings.voiceFnTapModeEnabled)
-        #expect(!model.voiceFnTapSession.isEnabled)
+        #expect(settings.voiceTapModeEnabled)
+        #expect(!model.voiceTapSession.isEnabled)
 
         counters.permissionSnapshot = HIDPermissionSnapshot(
             inputMonitoringGranted: true,
             accessibilityGranted: true
         )
         model.refreshHIDAfterPermissionChange()
-        #expect(settings.voiceFnTapModeEnabled)
-        #expect(model.voiceFnTapSession.isEnabled)
+        #expect(settings.voiceTapModeEnabled)
+        #expect(model.voiceTapSession.isEnabled)
 
         // Partial neutralization failure (e.g. a second service lacking registryID) must preserve
         // tap mode, pause the runtime tap session, keep verification failure armed for recovery,
@@ -1585,8 +1585,8 @@ struct HIDHotPathIdempotencyTests {
         counters.hidMappings = []
         counters.recordedWrites.removeAll()
         model.applyHIDSettings()
-        #expect(settings.voiceFnTapModeEnabled)
-        #expect(!model.voiceFnTapSession.isEnabled)
+        #expect(settings.voiceTapModeEnabled)
+        #expect(!model.voiceTapSession.isEnabled)
         #expect(model.voiceFunctionMapper.isApplied)
         #expect(!model.voiceFunctionMapper.isVoiceKeyNeutralized)
         #expect(model.voiceFunctionMapper.isPowerKeySuppressed)
@@ -1602,8 +1602,8 @@ struct HIDHotPathIdempotencyTests {
         counters.hidMappings = []
         counters.allowWrites = false
         model.applyHIDSettings()
-        #expect(settings.voiceFnTapModeEnabled)
-        #expect(!model.voiceFnTapSession.isEnabled)
+        #expect(settings.voiceTapModeEnabled)
+        #expect(!model.voiceTapSession.isEnabled)
         #expect(!model.voiceFunctionMapper.isApplied)
         #expect(!model.voiceFunctionMapper.isPowerKeySuppressed)
         #expect(model.voiceFunctionMapper.lastApplyFailedVerification)

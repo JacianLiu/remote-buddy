@@ -63,11 +63,11 @@ extension OnboardingView {
                 onSelect: { settings.selectOnboardingVoiceTrigger($0) }
             )
             VStack(alignment: .leading, spacing: 8) {
-                Toggle(localization.text("connection.voice_fn_tap.enabled"), isOn: Binding(
-                    get: { settings.selectedVoiceTrigger.voiceFnTapModeEnabled },
-                    set: { settings.selectOnboardingFnTapMode($0) }
+                Toggle(localization.text("connection.voice_tap.enabled"), isOn: Binding(
+                    get: { settings.selectedVoiceTrigger.voiceTapModeEnabled },
+                    set: { settings.selectOnboardingTapMode($0) }
                 ))
-                Text(localization.text("connection.voice_fn_tap.hint_short"))
+                Text(localization.text("connection.voice_tap.hint_short"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -343,8 +343,8 @@
 "connection.status.voice_active" = "语音中";
 "common.status.ready" = "已就绪";
 "connection.status.voice_trigger" = "语音触发";
-"connection.voice_fn_tap.enabled" = "点按热键模式（当输入工具只支持点按模式时）";
-"connection.voice_fn_tap.hint_short" = "• 默认保持关闭（推荐）：只要输入工具支持「按住说话」（如豆包输入法、微信输入法、Voice Buddy、Chatterfly），请不要勾选此项，并在输入工具中选长按模式。\n• 无需因遥控器支持单按而开启：无论遥控器是长按还是点按免提，遥控搭子都可以转换成「按住热键」发给输入工具。\n• 仅以下情况需要勾选：您使用的输入工具不支持长按、只支持「点按一次开始、再按一次结束」（如 Typeless、网易叭哥说、macOS 听写），开启后会在语音开始与结束时各自动点按一次热键。这与遥控器本身支持长按还是点按模式没有关系。";
+"connection.voice_tap.enabled" = "点按热键模式（当输入工具只支持点按模式时）";
+"connection.voice_tap.hint_short" = "• 默认保持关闭（推荐）：只要输入工具支持「按住说话」（如豆包输入法、微信输入法、Voice Buddy、Chatterfly），请不要勾选此项，并在输入工具中选长按模式。\n• 无需因遥控器支持单按而开启：无论遥控器是长按还是点按免提，遥控搭子都可以转换成「按住热键」发给输入工具。\n• 仅以下情况需要勾选：您使用的输入工具不支持长按、只支持「点按一次开始、再按一次结束」（如 Typeless、网易叭哥说、macOS 听写），开启后会在语音开始与结束时各自动点按一次热键。这与遥控器本身支持长按还是点按模式没有关系。";
 "connection.voice_key_mode.title" = "语音热键";
 "connection.voice_key.mode.fn" = "Fn/地球键";
 "connection.voice_key.mode.left_command" = "左 Command (⌘)";
@@ -677,7 +677,7 @@
 "onboarding.voice_tool.bageshuo.detail" = "网易AI语音输入，端到端极速上屏与智能润色。";
 "onboarding.voice_tool.bageshuo.install" = "前往网易叭哥说官网";
 "onboarding.voice_tool.bageshuo.install_detail" = "未检测到已安装的网易叭哥说：";
-"onboarding.voice_tool.fn_tap_banner" = "已启用点按转换：收音开始时点按一次“%@”，收音结束且尾部音频送完后再点按一次。请按遥控器的正常方式开始和结束收音。";
+"onboarding.voice_tool.tap_banner" = "已启用点按转换：收音开始时点按一次“%@”，收音结束且尾部音频送完后再点按一次。请按遥控器的正常方式开始和结束收音。";
 "onboarding.voice_tool.status.unknown" = "请打开工具后继续";
 "onboarding.control_source.title" = "选择遥控器型号";
 "onboarding.control_source.detail" = "请选择要使用的遥控器，然后点击“继续”。";
@@ -755,7 +755,7 @@
 "onboarding.voice_test.microphone_confirmation.checkbox" = "我已确认%@使用自动选麦或“%@”";
 "onboarding.voice_test.placeholder" = "试着说：遥控搭子已经连接成功";
 "onboarding.voice_test.waiting_voice" = "先点一下输入框，再用语音键开始收音。";
-"onboarding.voice_test.t1_fn_tap_explanation" = "按一下 T1 语音键开始说话，再按一下结束。应用会在开始和送完尾部音频后，分别点按一次“%@”。";
+"onboarding.voice_test.t1_tap_explanation" = "按一下 T1 语音键开始说话，再按一下结束。应用会在开始和送完尾部音频后，分别点按一次“%@”。";
 "onboarding.voice_test.receiving" = "已收到语音音频。说完后，%@结束收音。";
 "onboarding.voice_test.waiting_samples" = "收音已开始，请对着遥控器说一句话。";
 "onboarding.voice_test.waiting_audio_delivery" = "收音已结束，正在验证音频传输…";
@@ -1043,8 +1043,8 @@
 "onboarding.voice_tool.voice_buddy.website" = "访问官网 myvoicebuddy.com ↗";
 "onboarding.voice_tool.macos_dictation.title" = "macOS 听写";
 "onboarding.voice_tool.macos_dictation.detail" = "使用系统自带的听写，无需安装第三方工具。";
-"onboarding.voice_tool.dictation_fn_tap_explanation" = "按住遥控器语音键说话，说完松开。遥控搭子会自动连按两次 Fn 启动 macOS 听写，松开后待尾部音频传输完毕，再自动按一次 Fn 结束。软件已自动开启点按转换。";
-"onboarding.voice_tool.t1_dictation_fn_tap_explanation" = "按一下 T1 语音键并松开开始说话，说完后再按一下结束。遥控搭子会自动连按两次 Fn 启动 macOS 听写，第二次按下停止并待尾部音频传输完毕后，再自动按一次 Fn 结束。软件已自动开启点按转换。";
+"onboarding.voice_tool.dictation_tap_explanation" = "按住遥控器语音键说话，说完松开。遥控搭子会自动连按两次 Fn 启动 macOS 听写，松开后待尾部音频传输完毕，再自动按一次 Fn 结束。软件已自动开启点按转换。";
+"onboarding.voice_tool.t1_dictation_tap_explanation" = "按一下 T1 语音键并松开开始说话，说完后再按一下结束。遥控搭子会自动连按两次 Fn 启动 macOS 听写，第二次按下停止并待尾部音频传输完毕后，再自动按一次 Fn 结束。软件已自动开启点按转换。";
 "onboarding.voice_tool.guide.enable_dictation" = "打开 macOS 听写";
 "onboarding.voice_tool.guide.screenshot.macos_dictation_enable" = "打开“系统设置 → 键盘 → 听写”，打开听写，并确认系统隐私提示。在“语言”中加入你要说的语言；如果系统需要下载语言支持，请等待下载完成。";
 "onboarding.voice_tool.guide.configure_dictation" = "把听写快捷键设为按两下 🌐 键";
@@ -1164,9 +1164,9 @@
 
 "settings.driver.fixed_output_help" = "所有设备共用此虚拟麦克风，程序会自动配置语音输出。";
 
-"onboarding.voice_prompt.t1.fn_tap" = "按一下 T1 语音键并松开开始说话，说完后再按一下结束（已自动开启点按转换）。";
+"onboarding.voice_prompt.t1.tap" = "按一下 T1 语音键并松开开始说话，说完后再按一下结束（已自动开启点按转换）。";
 "onboarding.voice_prompt.t1.hold" = "按一下 T1 语音键并松开开始说话，说完后再按一下结束（期间遥控搭子会全程替你按住语音键）。";
-"onboarding.voice_prompt.generic.fn_tap" = "按住语音键说话，说完松开（已自动开启点按转换）。";
+"onboarding.voice_prompt.generic.tap" = "按住语音键说话，说完松开（已自动开启点按转换）。";
 "onboarding.voice_prompt.generic.hold" = "按住语音键说话，说完松开。";
 "onboarding.voice_prompt.generic.toggle" = "按一下语音键开始说话，再按一下结束。";
 

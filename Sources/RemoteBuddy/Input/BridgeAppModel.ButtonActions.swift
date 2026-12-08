@@ -241,7 +241,7 @@ extension BridgeAppModel {
     }
 
     func handleVoiceInputDestinationState(_ state: VoiceInputDestinationState) {
-        guard settings.effectiveVoiceFnTapModeEnabled else { return }
+        guard settings.effectiveVoiceTapModeEnabled else { return }
         switch state {
         case .ready:
             voiceShortcutStatus = LocalizedMessage("voice_button.status.input_ready")

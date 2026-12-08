@@ -343,8 +343,8 @@
 "connection.status.voice_active" = "Microphone in Use";
 "common.status.ready" = "Ready";
 "connection.status.voice_trigger" = "Voice trigger";
-"connection.voice_fn_tap.enabled" = "Tap Hotkey Mode (when input tool only supports tap mode)";
-"connection.voice_fn_tap.hint_short" = "• Keep unchecked by default (recommended): whenever your input tool supports Hold-to-Talk (such as Doubao, WeType, Voice Buddy, or Chatterfly), leave this unchecked and choose Hold mode inside the input tool.\n• Remote taps are handled automatically: regardless of whether your remote uses hold or tap-to-toggle, Remote Buddy can translate every remote voice session into a continuous held shortcut for your input tool.\n• When to check: enable this only when your input tool does not support Hold-to-Talk and only accepts start/stop taps (such as Typeless, NetEase Bageshuo, or macOS Dictation). Remote Buddy will tap the shortcut once at start and once at end; this does not depend on whether the remote itself supports hold or tap mode.";
+"connection.voice_tap.enabled" = "Tap Hotkey Mode (when input tool only supports tap mode)";
+"connection.voice_tap.hint_short" = "• Keep unchecked by default (recommended): whenever your input tool supports Hold-to-Talk (such as Doubao, WeType, Voice Buddy, or Chatterfly), leave this unchecked and choose Hold mode inside the input tool.\n• Remote taps are handled automatically: regardless of whether your remote uses hold or tap-to-toggle, Remote Buddy can translate every remote voice session into a continuous held shortcut for your input tool.\n• When to check: enable this only when your input tool does not support Hold-to-Talk and only accepts start/stop taps (such as Typeless, NetEase Bageshuo, or macOS Dictation). Remote Buddy will tap the shortcut once at start and once at end; this does not depend on whether the remote itself supports hold or tap mode.";
 "connection.voice_key_mode.title" = "Voice Shortcut";
 "connection.voice_key.mode.fn" = "Fn/Globe";
 "connection.voice_key.mode.left_command" = "Left Command (⌘)";
@@ -678,7 +678,7 @@
 "onboarding.voice_tool.bageshuo.detail" = "NetEase AI voice dictation with real-time transcription and smart text polish.";
 "onboarding.voice_tool.bageshuo.install" = "Visit NetEase Bageshuo website";
 "onboarding.voice_tool.bageshuo.install_detail" = "NetEase Bageshuo is not detected on your Mac:";
-"onboarding.voice_tool.fn_tap_banner" = "Tap conversion is enabled: tap “%@” when recording starts, then again after recording ends and buffered audio drains. Start and stop recording using the remote’s normal controls.";
+"onboarding.voice_tool.tap_banner" = "Tap conversion is enabled: tap “%@” when recording starts, then again after recording ends and buffered audio drains. Start and stop recording using the remote’s normal controls.";
 "onboarding.voice_tool.status.unknown" = "Open the tool to continue";
 "onboarding.control_source.title" = "Choose Your Remote Model";
 "onboarding.control_source.detail" = "Choose your remote, then click Continue.";
@@ -758,7 +758,7 @@
 "onboarding.voice_test.microphone_confirmation.checkbox" = "I confirmed %@ uses automatic microphone selection or “%@”";
 "onboarding.voice_test.placeholder" = "Try saying: Remote Buddy is connected";
 "onboarding.voice_test.waiting_voice" = "Click the text field, then use the voice button to start recording.";
-"onboarding.voice_test.t1_fn_tap_explanation" = "Press the T1 voice button to start and again to finish. The app taps “%@” at the start and again after buffered audio drains.";
+"onboarding.voice_test.t1_tap_explanation" = "Press the T1 voice button to start and again to finish. The app taps “%@” at the start and again after buffered audio drains.";
 "onboarding.voice_test.receiving" = "Voice audio received. %@ when you finish speaking.";
 "onboarding.voice_test.waiting_samples" = "Recording started. Say a sentence into the remote.";
 "onboarding.voice_test.waiting_audio_delivery" = "Recording ended. Verifying audio delivery…";
@@ -1046,8 +1046,8 @@
 "onboarding.voice_tool.voice_buddy.website" = "Visit myvoicebuddy.com ↗";
 "onboarding.voice_tool.macos_dictation.title" = "macOS Dictation";
 "onboarding.voice_tool.macos_dictation.detail" = "Use the built-in Dictation. You do not need a third-party app.";
-"onboarding.voice_tool.dictation_fn_tap_explanation" = "Hold the remote's voice key to talk and release when done. Remote Buddy clicks Fn twice to start macOS Dictation, then waits for trailing audio to finish before clicking Fn once to stop it. Tap conversion is enabled automatically.";
-"onboarding.voice_tool.t1_dictation_fn_tap_explanation" = "Press and release T1’s voice key to start talking, then press it once more to finish. Remote Buddy clicks Fn twice to start macOS Dictation, and after the second press waits for trailing audio to finish before clicking Fn once to stop it. Tap conversion is enabled automatically.";
+"onboarding.voice_tool.dictation_tap_explanation" = "Hold the remote's voice key to talk and release when done. Remote Buddy clicks Fn twice to start macOS Dictation, then waits for trailing audio to finish before clicking Fn once to stop it. Tap conversion is enabled automatically.";
+"onboarding.voice_tool.t1_dictation_tap_explanation" = "Press and release T1’s voice key to start talking, then press it once more to finish. Remote Buddy clicks Fn twice to start macOS Dictation, and after the second press waits for trailing audio to finish before clicking Fn once to stop it. Tap conversion is enabled automatically.";
 "onboarding.voice_tool.guide.enable_dictation" = "Turn on macOS Dictation";
 "onboarding.voice_tool.guide.screenshot.macos_dictation_enable" = "Open System Settings → Keyboard → Dictation. Turn on Dictation and confirm the system privacy prompt. Add the languages you speak and wait for any language downloads to finish.";
 "onboarding.voice_tool.guide.configure_dictation" = "Set the Dictation shortcut to Press 🌐 Twice";
@@ -1163,9 +1163,9 @@
 
 "settings.driver.fixed_output_help" = "All remotes share this virtual microphone. Audio output is configured automatically.";
 
-"onboarding.voice_prompt.t1.fn_tap" = "Press and release the T1 voice button to start speaking, then press it once more to stop (tap conversion enabled).";
+"onboarding.voice_prompt.t1.tap" = "Press and release the T1 voice button to start speaking, then press it once more to stop (tap conversion enabled).";
 "onboarding.voice_prompt.t1.hold" = "Press and release the T1 voice button to start speaking, then press it once more to stop (Remote Buddy holds the voice key for you while speaking).";
-"onboarding.voice_prompt.generic.fn_tap" = "Hold the voice button while speaking, then release it (tap conversion enabled).";
+"onboarding.voice_prompt.generic.tap" = "Hold the voice button while speaking, then release it (tap conversion enabled).";
 "onboarding.voice_prompt.generic.hold" = "Hold the voice button while speaking, then release it.";
 "onboarding.voice_prompt.generic.toggle" = "Press the voice button once to start, then once more to finish.";
 

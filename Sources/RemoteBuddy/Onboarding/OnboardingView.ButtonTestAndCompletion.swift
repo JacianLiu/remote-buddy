@@ -136,7 +136,7 @@ extension OnboardingView {
         return OnboardingCompletionSummary(purpose: settings.onboardingPurpose,
             remoteName: name, buttonsVerified: controlsPassed,
             microphoneReady: onboardingAudioReady, voiceKeyMode: settings.voiceKeyMode,
-            tapModeEnabled: settings.voiceFnTapModeEnabled, voiceTool: settings.onboardingVoiceTool,
+            tapModeEnabled: settings.voiceTapModeEnabled, voiceTool: settings.onboardingVoiceTool,
             binding: settings.verifiedVoiceToolBinding,
             hidInputMode: profile.map { RemoteCatalog.descriptor(for: $0.model).supportsBluetoothLogKeyRecovery } == true
                 ? profile?.effectiveHIDInputMode

@@ -65,7 +65,7 @@ enum HIDPermissionRecoveryPolicy {
 enum HIDMappingRecoveryPolicy {
     static let retryDelays: [TimeInterval] = [0.5, 1, 2, 4, 8]
 
-    static func shouldPreserveFnTapPreferenceAfterMappingFailure(
+    static func shouldPreserveTapPreferenceAfterMappingFailure(
         hasMatchingServices: Bool
     ) -> Bool {
         !hasMatchingServices

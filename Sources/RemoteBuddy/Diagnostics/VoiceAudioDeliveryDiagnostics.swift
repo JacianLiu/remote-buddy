@@ -32,7 +32,7 @@ struct VirtualAudioOutputDiagnosticSnapshot: Equatable {
 enum VoiceAudioDeliveryRoute: String, Equatable {
     case none
     case virtualAudioDirect = "virtual_audio_direct"
-    case virtualAudioViaFnTap = "virtual_audio_via_fn_tap"
+    case virtualAudioViaTap = "virtual_audio_via_tap"
 }
 
 enum VoiceAudioDeliveryResult: String, Equatable {

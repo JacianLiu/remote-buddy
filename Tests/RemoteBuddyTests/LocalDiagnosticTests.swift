@@ -269,7 +269,7 @@ struct LocalDiagnosticTests {
         settings.setOnboardingVoiceTool(.typeless)
         settings.voiceKeyMode = .suggestedShortcut
         settings.voiceShortcutState = .secondary(.rightCommand)
-        settings.voiceFnTapModeEnabled = true
+        settings.voiceTapModeEnabled = true
         settings.bypassInputSourceSwitching = true
         settings.voiceAutoStopDuration = .fifteenMinutes
         settings.g9n9nBluetoothLogRecoveryEnabled = true
@@ -296,7 +296,7 @@ struct LocalDiagnosticTests {
         settings.selectedRemoteProfileID = profile.id
 
         let model = BridgeAppModel(settings: settings, initialAudioDevices: [])
-        model.voiceFnTapSession.setEnabled(true)
+        model.voiceTapSession.setEnabled(true)
         model.isVoiceTriggerEnabled = true
         model.bluetoothLoggingProfileStatus = .installed
         model.voiceKeyCompatibilityWarning = .karabiner

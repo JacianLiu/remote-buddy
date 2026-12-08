@@ -27,7 +27,7 @@ struct VoicePipelineIntegrationTests {
         let sink = PlaybackSink()
         var drainCompletion: (() -> Void)?
         var keys: [Bool] = []
-        let session = VoiceFnTapSessionController(schedule: clock.voiceSchedule,
+        let session = VoiceTapSessionController(schedule: clock.voiceSchedule,
             setTriggerPressed: { keys.append($0); return true },
             enqueueAudio: { sink.enqueue($0, isPreRoll: false) },
             drainAudio: { _, done in drainCompletion = done },
@@ -61,7 +61,7 @@ struct VoicePipelineIntegrationTests {
         let clock = ControlledTestScheduler()
         var completions: [() -> Void] = []
         var keys: [Bool] = []
-        let session = VoiceFnTapSessionController(schedule: clock.voiceSchedule,
+        let session = VoiceTapSessionController(schedule: clock.voiceSchedule,
             setTriggerPressed: { keys.append($0); return true }, enqueueAudio: { _ in },
             drainAudio: { _, done in completions.append(done) },
             onFailure: { _ in Issue.record("Unexpected key failure") })

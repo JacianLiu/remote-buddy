@@ -49,17 +49,17 @@ struct VoiceTriggerConfigurationTests {
             settings.completeOnboarding()
             SettingsPageBehavior.beginIntegrationSetup(tool: .weixin, settings: settings)
             settings.selectOnboardingVoiceTrigger(.function)
-            settings.selectOnboardingFnTapMode(true)
+            settings.selectOnboardingTapMode(true)
             #expect(settings.voiceKeyMode == .rightOption)
-            #expect(!settings.voiceFnTapModeEnabled)
+            #expect(!settings.voiceTapModeEnabled)
             let view = OnboardingView(model: BridgeAppModel(settings: settings, initialAudioDevices: []))
             settings.beginOnboardingVoiceTrial(try #require(view.proposedPairingPlan))
             settings.setOnboardingStep(.voiceTest)
             #expect(settings.effectiveVoiceKeyMode == .function)
-            #expect(settings.effectiveVoiceFnTapModeEnabled)
+            #expect(settings.effectiveVoiceTapModeEnabled)
             settings.dismissOnboarding()
             #expect(settings.voiceKeyMode == .rightOption)
-            #expect(!settings.voiceFnTapModeEnabled)
+            #expect(!settings.voiceTapModeEnabled)
             #expect(settings.onboardingVoiceTrigger == nil)
             #expect(settings.stagedVoiceToolBinding == nil)
         }
@@ -111,7 +111,7 @@ struct VoiceTriggerConfigurationTests {
     @Test func guideSummaryUsesTheCandidateModeEvenWithoutAValidPairingPlan() throws {
         try withSettings { settings, _ in
             let view = OnboardingView(model: BridgeAppModel(settings: settings, initialAudioDevices: []))
-            settings.selectOnboardingFnTapMode(true)
+            settings.selectOnboardingTapMode(true)
             #expect(view.proposedPairingPlan == nil)
             #expect(view.voiceToolGuideGesture == .toggle)
             settings.setOnboardingControlSource(.xiaomiRemote)
@@ -119,7 +119,7 @@ struct VoiceTriggerConfigurationTests {
             settings.selectOnboardingVoiceTrigger(.rightOption)
             #expect(view.proposedPairingPlan == nil)
             #expect(view.voiceToolGuideGesture == .toggle)
-            settings.selectOnboardingFnTapMode(false)
+            settings.selectOnboardingTapMode(false)
             #expect(view.voiceToolGuideGesture == .hold)
         }
     }
@@ -210,7 +210,7 @@ struct VoiceTriggerConfigurationTests {
             settings.setOnboardingControlSource(.xiaomiRemote)
             settings.setOnboardingVoiceTool(.macosDictation)
             settings.selectOnboardingVoiceTrigger(.suggestedShortcut)
-            settings.selectOnboardingFnTapMode(true)
+            settings.selectOnboardingTapMode(true)
             let view = OnboardingView(model: BridgeAppModel(settings: settings, initialAudioDevices: []),
                 permissionOverrides: .allGranted)
             #expect(view.voiceToolBlockingHintKey == "onboarding.voice_tool.trigger_incompatible")
@@ -302,10 +302,10 @@ struct VoiceTriggerConfigurationTests {
     func chatterflyHoldBannerFollowsInstallationPriority(availability: OnboardingVoiceToolAvailability) async throws {
         let defaults = EphemeralUserDefaults()
         let settings = AppSettings(defaults: defaults)
-        settings.voiceFnTapModeEnabled = true
+        settings.voiceTapModeEnabled = true
         settings.setOnboardingControlSource(.xiaomiRemote)
         settings.setOnboardingVoiceTool(.chatterfly)
-        settings.selectOnboardingFnTapMode(true)
+        settings.selectOnboardingTapMode(true)
         settings.setOnboardingStep(.voiceTool)
         let probe = OnboardingInteractionProbe(openURL: { _ in })
         let view = OnboardingView(
@@ -332,8 +332,8 @@ struct VoiceTriggerConfigurationTests {
         #expect((probe.actions["voice-tool.enable-hold"] != nil) == (availability == .available))
         if availability == .notInstalled {
             probe.invoke("voice-tool.enable-hold")
-            #expect(settings.selectedVoiceTrigger.voiceFnTapModeEnabled)
-            #expect(settings.voiceFnTapModeEnabled)
+            #expect(settings.selectedVoiceTrigger.voiceTapModeEnabled)
+            #expect(settings.voiceTapModeEnabled)
             #expect(view.proposedPairingPlan == nil)
         }
     }
@@ -342,20 +342,20 @@ struct VoiceTriggerConfigurationTests {
         try withSettings { settings, _ in
             settings.setOnboardingControlSource(.xiaomiRemote)
             settings.setOnboardingVoiceTool(.chatterfly)
-            settings.selectOnboardingFnTapMode(true)
+            settings.selectOnboardingTapMode(true)
             settings.selectOnboardingVoiceTrigger(.suggestedShortcut)
             let view = OnboardingView(model: BridgeAppModel(settings: settings, initialAudioDevices: []),
                 voiceToolAvailabilityOverride: [.chatterfly: .available])
             #expect(view.voiceToolRequiresHoldConfirmation)
             #expect(view.voiceToolBlockingHintKey == "onboarding.voice_tool.hold_required")
             #expect(view.proposedPairingPlan == nil)
-            #expect(settings.selectedVoiceTrigger.voiceFnTapModeEnabled)
-            settings.selectOnboardingFnTapMode(false)
+            #expect(settings.selectedVoiceTrigger.voiceTapModeEnabled)
+            settings.selectOnboardingTapMode(false)
             #expect(!view.voiceToolRequiresHoldConfirmation)
             let plan = try #require(view.proposedPairingPlan)
             #expect(plan.binding.gestureMode == .hold)
             #expect(plan.binding.shortcut == .suggestedShortcut)
-            #expect(!plan.fnTapModeEnabled)
+            #expect(!plan.tapModeEnabled)
             #expect(view.voiceToolBlockingHintKey == "onboarding.voice_tool.guide.continue_hint")
             let steps = view.inputMethodGuideSteps(for: .chatterfly)
             #expect(Set(steps.map(\.id)).count == steps.count)
@@ -367,16 +367,16 @@ struct VoiceTriggerConfigurationTests {
         try withSettings { settings, _ in
             settings.setOnboardingControlSource(.xiaomiRemote)
             settings.setOnboardingVoiceTool(.typeless)
-            settings.selectOnboardingFnTapMode(false)
+            settings.selectOnboardingTapMode(false)
             let view = OnboardingView(model: BridgeAppModel(settings: settings, initialAudioDevices: []))
             #expect(view.voiceToolRequiresTapConfirmation)
             #expect(view.proposedPairingPlan == nil)
-            #expect(!settings.selectedVoiceTrigger.voiceFnTapModeEnabled)
-            settings.selectOnboardingFnTapMode(true)
+            #expect(!settings.selectedVoiceTrigger.voiceTapModeEnabled)
+            settings.selectOnboardingTapMode(true)
             #expect(!view.voiceToolRequiresTapConfirmation)
             let plan = try #require(view.proposedPairingPlan)
-            #expect(plan.fnTapModeEnabled)
-            #expect(!settings.voiceFnTapModeEnabled)
+            #expect(plan.tapModeEnabled)
+            #expect(!settings.voiceTapModeEnabled)
         }
     }
 
@@ -385,7 +385,7 @@ struct VoiceTriggerConfigurationTests {
             let plan = try #require(OnboardingVoicePairingPlan.resolve(tool: tool, controlSource: .xiaomiRemote,
                 selectedShortcut: .suggestedShortcut))
             #expect(plan.binding.shortcut == .suggestedShortcut)
-            #expect(plan.fnTapModeEnabled)
+            #expect(plan.tapModeEnabled)
         }
         #expect(OnboardingVoicePairingPlan.resolve(tool: .macosDictation, controlSource: .xiaomiRemote,
             selectedShortcut: .suggestedShortcut) == nil)
@@ -396,21 +396,21 @@ struct VoiceTriggerConfigurationTests {
             settings.voiceKeyMode = .rightOption
             settings.setOnboardingControlSource(.xiaomiRemote)
             settings.setOnboardingVoiceTool(.weixin)
-            settings.selectOnboardingFnTapMode(true)
-            #expect(!settings.voiceFnTapModeEnabled)
+            settings.selectOnboardingTapMode(true)
+            #expect(!settings.voiceTapModeEnabled)
             let view = OnboardingView(model: BridgeAppModel(settings: settings, initialAudioDevices: []))
             let plan = try #require(view.proposedPairingPlan)
             #expect(plan.binding.shortcut == .rightOption)
-            #expect(plan.fnTapModeEnabled)
+            #expect(plan.tapModeEnabled)
             settings.beginOnboardingVoiceTrial(plan)
             settings.setOnboardingStep(.voiceTest)
-            #expect(settings.effectiveVoiceFnTapModeEnabled)
-            #expect(!settings.voiceFnTapModeEnabled)
+            #expect(settings.effectiveVoiceTapModeEnabled)
+            #expect(!settings.voiceTapModeEnabled)
             view.continueFlow() // No real transcript was observed, so this cannot commit.
-            #expect(!settings.voiceFnTapModeEnabled)
+            #expect(!settings.voiceTapModeEnabled)
             #expect(settings.verifiedVoiceToolBinding == nil)
             settings.verifyOnboardingVoiceBinding()
-            #expect(settings.voiceFnTapModeEnabled)
+            #expect(settings.voiceTapModeEnabled)
             #expect(settings.voiceKeyMode == .rightOption)
         }
     }
@@ -559,7 +559,7 @@ struct VoiceTriggerConfigurationTests {
             SettingsPageBehavior.beginIntegrationSetup(tool: .typeless, settings: settings)
             #expect(settings.onboardingStep == .permissions)
             #expect(settings.voiceKeyMode == .rightOption)
-            #expect(!settings.voiceFnTapModeEnabled)
+            #expect(!settings.voiceTapModeEnabled)
             #expect(OnboardingPurpose.integration.previousStep(before: .voiceTrigger) == .permissions)
             #expect(OnboardingPurpose.integration.nextStep(after: .voiceTrigger) == .voiceTool)
         }
@@ -930,7 +930,7 @@ struct HeldVoiceShortcutTests {
         let keys = HeldVoiceShortcut()
         var edges: [(UInt16, Bool)] = []
         let post: KeyboardInjector.KeyStatePoster = { code, down, _ in edges.append((code, down)); return true }
-        let session = VoiceFnTapSessionController(schedule: clock.voiceSchedule,
+        let session = VoiceTapSessionController(schedule: clock.voiceSchedule,
             setTriggerPressed: { down in keys.setPressed(down, shortcut: shortcut, post: post, hardwareFlags: { [] }) },
             enqueueAudio: { _ in }, drainAudio: { _, done in done() }, onFailure: { _ in Issue.record("Tap failed") })
         session.setEnabled(true)
@@ -1011,6 +1011,41 @@ struct HeldVoiceShortcutTests {
             ))
             #expect(up.flags == [])
         }
+    }
+
+    @MainActor
+    @Test func legacyVoiceFnTapDefaultsAndTriggerConfigMigrateToNewKeysOnWrite() throws {
+        let defaults = EphemeralUserDefaults()
+        defaults.set(true, forKey: "voiceFnTapModeEnabled")
+        let legacyTriggerJSON = #"{"voiceKeyMode":"fn","voiceFnTapModeEnabled":true}"#
+        defaults.set(Data(legacyTriggerJSON.utf8), forKey: "onboarding.voiceTrigger")
+
+        let loaded = AppSettings(defaults: defaults)
+        #expect(loaded.voiceTapModeEnabled)
+        #expect(defaults.object(forKey: "voiceTapModeEnabled") != nil)
+        #expect(defaults.bool(forKey: "voiceTapModeEnabled"))
+        #expect(defaults.object(forKey: "voiceFnTapModeEnabled") == nil)
+        #expect(loaded.onboardingVoiceTrigger?.voiceTapModeEnabled == true)
+
+        let reencoded = try JSONEncoder().encode(
+            try #require(loaded.onboardingVoiceTrigger)
+        )
+        let reencodedObject = try #require(
+            try JSONSerialization.jsonObject(with: reencoded) as? [String: Any]
+        )
+        #expect(reencodedObject["voiceTapModeEnabled"] as? Bool == true)
+        #expect(reencodedObject["voiceFnTapModeEnabled"] == nil)
+
+        // Setting false under the new key must persist and never fall back to the stale legacy key.
+        loaded.voiceTapModeEnabled = false
+        let reloaded = AppSettings(defaults: defaults)
+        #expect(!reloaded.voiceTapModeEnabled)
+
+        // If a stale legacy key coexists with the new key, keep the new value and remove the legacy key.
+        defaults.set(true, forKey: "voiceFnTapModeEnabled")
+        let cleaned = AppSettings(defaults: defaults)
+        #expect(!cleaned.voiceTapModeEnabled)
+        #expect(defaults.object(forKey: "voiceFnTapModeEnabled") == nil)
     }
 
 }

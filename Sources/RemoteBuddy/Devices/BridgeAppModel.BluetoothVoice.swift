@@ -94,13 +94,13 @@ extension BridgeAppModel {
             )
         let reapplyMappings = Self.shouldReapplyHIDSettingsBeforeVoiceStart(
             mode: settings.effectiveVoiceKeyMode,
-            fnTapModeEnabled: settings.effectiveVoiceFnTapModeEnabled,
+            tapModeEnabled: settings.effectiveVoiceTapModeEnabled,
             requiresOrderedFn: requiresOrderedVoiceFn,
             hasHardwareVoiceKey: hasHardwareVoiceKey,
             hasMatchingHIDServices: voiceFunctionMapper.hasMatchingServices,
             isVoiceKeyNeutralized: voiceFunctionMapper.isVoiceKeyNeutralized,
             currentServicesMatchDesiredMapping: currentServicesMatchDesiredMapping,
-            fnTapSessionEnabled: voiceFnTapSession.isEnabled,
+            tapSessionEnabled: voiceTapSession.isEnabled,
             monitoringInterrupted: hidMonitoringInterrupted,
             monitoringConfigurationApplied: appliedHIDMonitoringConfiguration != nil,
             appliedPermissionSnapshot: appliedHIDPermissionSnapshot,
@@ -117,7 +117,7 @@ extension BridgeAppModel {
         }
         guard Self.canStartBluetoothVoice(
             mode: settings.effectiveVoiceKeyMode,
-            voiceFnTapModeEnabled: settings.effectiveVoiceFnTapModeEnabled,
+            voiceTapModeEnabled: settings.effectiveVoiceTapModeEnabled,
             isVoiceKeyNeutralized: voiceFunctionMapper.isVoiceKeyNeutralized,
             hasHardwareVoiceKey: hasHardwareVoiceKey,
             accessibilityGranted: currentPermissionSnapshot.accessibilityGranted,
@@ -165,7 +165,7 @@ extension BridgeAppModel {
         updateVoiceKeyState(
             streaming: true,
             forceSoftware: requiresOrderedVoiceFn ||
-                (bridge.identifiedModel?.isATVVRemote == true && !settings.effectiveVoiceFnTapModeEnabled),
+                (bridge.identifiedModel?.isATVVRemote == true && !settings.effectiveVoiceTapModeEnabled),
             completion: { [self] activated in
             guard activated else {
                 if smartToggle.ownerBridgeID == identifier {
@@ -224,8 +224,8 @@ extension BridgeAppModel {
                     "G9N9N SMART_TOGGLE reopened trace=\(voiceSession.activeBluetoothVoiceTraceID ?? 0)"
                 )
             } else {
-                if voiceFnTapSession.isEnabled {
-                    _ = voiceFnTapSession.startVoice()
+                if voiceTapSession.isEnabled {
+                    _ = voiceTapSession.startVoice()
                 }
                 beginVoiceSessionIfNeeded()
                 if rc003VoiceExtension.isEnabled, !(bridge.identifiedModel?.isATVVRemote == true) {
@@ -414,13 +414,13 @@ extension BridgeAppModel {
                 finishLongRecording(reason: "close_confirmed")
             }
         }
-        let handledByFnTapMode = voiceFnTapSession.stopVoice()
+        let handledByTapMode = voiceTapSession.stopVoice()
         let traceID = voiceSession.activeBluetoothVoiceTraceID ?? 0
         let durationMilliseconds = voiceSession.bluetoothVoiceTraceStartedAt.map {
             max(0, Int(Date().timeIntervalSince($0) * 1_000))
         } ?? 0
         let shouldFlushAudio = BluetoothVoiceStopPolicy.shouldFlushAudio(
-            handledByFnTapMode: handledByFnTapMode
+            handledByTapMode: handledByTapMode
         )
         let pendingBuffers = audio.output.pendingVoiceBufferCountForDiagnostics
         let tailSnapshot = voiceSession.bluetoothVoiceTailDiagnostics.snapshot(
@@ -457,21 +457,21 @@ extension BridgeAppModel {
         voiceSession.activeBluetoothVoiceTraceID = nil
         voiceSession.bluetoothVoiceTraceStartedAt = nil
         voiceSession.bluetoothVoiceTailDiagnostics.reset()
-        finishBluetoothVoicePlayback(deviceIdentifier: identifier, handledByFnTapMode: handledByFnTapMode)
+        finishBluetoothVoicePlayback(deviceIdentifier: identifier, handledByTapMode: handledByTapMode)
     }
 
     /// Capture has ended, but a held dictation key must outlive all queued PCM.
     /// Fn-tap mode already owns its own drain and stop pulse.
     func finishBluetoothVoicePlayback(
         deviceIdentifier: UUID,
-        handledByFnTapMode: Bool,
+        handledByTapMode: Bool,
         drainAudio: ((TimeInterval, @escaping (VirtualAudioDrainOutcome) -> Void) -> Void)? = nil,
         releaseKey: (() -> Void)? = nil
     ) {
         let release = releaseKey ?? { [weak self] in
             self?.releaseVoiceKeyIfNeeded(forceSoftware: true)
         }
-        guard !handledByFnTapMode, voiceKeyLatch.isHeld, heldVoiceKeyMode != nil else {
+        guard !handledByTapMode, voiceKeyLatch.isHeld, heldVoiceKeyMode != nil else {
             release()
             endVoiceSessionIfNeeded(flushAudio: false)
             releaseVirtualAudioOutputIfUnused(reason: "bluetooth_voice_finished")
@@ -564,9 +564,9 @@ extension BridgeAppModel {
     ) {
         guard identifier == voiceSession.activeDeviceIdentifier else { return }
         let deliveryGeneration = voiceSession.voiceAudioDeliveryDiagnostic.generation
-        let handledByFnTapMode = voiceFnTapSession.receive(samples, isPreRoll: isPreRoll)
+        let handledByTapMode = voiceTapSession.receive(samples, isPreRoll: isPreRoll)
         let enqueued: Bool
-        if handledByFnTapMode {
+        if handledByTapMode {
             enqueued = true
         } else {
             enqueued = audio.output.enqueue(
@@ -581,7 +581,7 @@ extension BridgeAppModel {
         }
         recordVoiceAudioReceipt(
             samples: samples,
-            route: handledByFnTapMode ? .virtualAudioViaFnTap : .virtualAudioDirect
+            route: handledByTapMode ? .virtualAudioViaTap : .virtualAudioDirect
         )
         voiceSession.bluetoothVoiceDecodedBatchCount += 1
         voiceSession.bluetoothVoiceDecodedSampleCount += samples.count
@@ -594,7 +594,7 @@ extension BridgeAppModel {
         if !enqueued {
             voiceSession.bluetoothVoiceEnqueueFailureCount += 1
         }
-        voiceSession.bluetoothVoiceTraceRoute = handledByFnTapMode ? "fn_tap" : "virtual_audio"
+        voiceSession.bluetoothVoiceTraceRoute = handledByTapMode ? "tap" : "virtual_audio"
         if voiceSession.loggedBluetoothVoiceAudioDeviceIdentifier != identifier {
             voiceSession.loggedBluetoothVoiceAudioDeviceIdentifier = identifier
             let model = settings.profileID(forBluetoothIdentifier: identifier)
@@ -732,7 +732,7 @@ extension BridgeAppModel {
         if case .ready = state {
             _ = registerBluetoothBridgeIfNeeded(bridge)
             learnSelectedRemoteHIDIdentity(bridge)
-            if !audio.suspensionState.isSuspended { voiceFnTapSession.resume() }
+            if !audio.suspensionState.isSuspended { voiceTapSession.resume() }
             if shouldReapplyHIDSettings {
                 applyHIDSettings()
                 if let identifier = bluetoothIdentifier(for: bridge) {
@@ -777,7 +777,7 @@ extension BridgeAppModel {
                 voiceSession.isActive = false
                 voiceSession.activeDeviceIdentifier = nil
                 voiceSession.commandAudio.cancel()
-                _ = voiceFnTapSession.stopVoice()
+                _ = voiceTapSession.stopVoice()
                 releaseVoiceKeyIfNeeded(forceSoftware: true)
                 endVoiceSessionIfNeeded(flushAudio: false)
             }
@@ -788,7 +788,7 @@ extension BridgeAppModel {
         refreshBluetoothPresentation()
         if case .ready = state { refreshRemoteDeviceNames(reason: .connection) }
         if isConnected {
-            if !audio.suspensionState.isSuspended { voiceFnTapSession.resume() }
+            if !audio.suspensionState.isSuspended { voiceTapSession.resume() }
             if shouldKeepVirtualAudioActive {
                 cancelVirtualAudioReleaseIfPending(trigger: "bluetooth_ready")
                 _ = ensureVirtualAudioOutputReady(reason: "bluetooth_ready")
@@ -800,7 +800,7 @@ extension BridgeAppModel {
                 )
             }
         } else {
-            voiceFnTapSession.suspend { [weak self] _ in
+            voiceTapSession.suspend { [weak self] _ in
                 self?.releaseVirtualAudioOutputIfUnused(reason: "bluetooth_not_ready")
             }
         }

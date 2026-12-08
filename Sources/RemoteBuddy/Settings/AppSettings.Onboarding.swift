@@ -11,7 +11,7 @@ private struct OnboardingReturnConfiguration: Codable {
     let preferredGesture: VoiceGestureMode?
     let verifiedBinding: VoiceToolUserBinding?
     let voiceKeyMode: VoiceKeyMode
-    let fnTapModeEnabled: Bool
+    let tapModeEnabled: Bool
     let selectedRemoteProfileID: UUID?
     let initialRemoteProfileIDs: [UUID]
     let initialRemoteHIDInputModes: [UUID: RemoteHIDInputMode]?
@@ -28,7 +28,7 @@ private struct OnboardingReturnConfiguration: Codable {
         case preferredGesture
         case verifiedBinding
         case voiceKeyMode
-        case fnTapModeEnabled
+        case tapModeEnabled
         case selectedRemoteProfileID
         case initialRemoteProfileIDs
         case initialRemoteHIDInputModes
@@ -38,6 +38,7 @@ private struct OnboardingReturnConfiguration: Codable {
 
     private enum LegacyCodingKeys: String, CodingKey {
         case initialG9N9NInputModes
+        case fnTapModeEnabled
     }
 
     init(
@@ -50,7 +51,7 @@ private struct OnboardingReturnConfiguration: Codable {
         preferredGesture: VoiceGestureMode?,
         verifiedBinding: VoiceToolUserBinding?,
         voiceKeyMode: VoiceKeyMode,
-        fnTapModeEnabled: Bool,
+        tapModeEnabled: Bool,
         selectedRemoteProfileID: UUID?,
         initialRemoteProfileIDs: [UUID],
         initialRemoteHIDInputModes: [UUID: RemoteHIDInputMode]?,
@@ -66,7 +67,7 @@ private struct OnboardingReturnConfiguration: Codable {
         self.preferredGesture = preferredGesture
         self.verifiedBinding = verifiedBinding
         self.voiceKeyMode = voiceKeyMode
-        self.fnTapModeEnabled = fnTapModeEnabled
+        self.tapModeEnabled = tapModeEnabled
         self.selectedRemoteProfileID = selectedRemoteProfileID
         self.initialRemoteProfileIDs = initialRemoteProfileIDs
         self.initialRemoteHIDInputModes = initialRemoteHIDInputModes
@@ -86,7 +87,8 @@ private struct OnboardingReturnConfiguration: Codable {
         self.preferredGesture = try container.decodeIfPresent(VoiceGestureMode.self, forKey: .preferredGesture)
         self.verifiedBinding = try container.decodeIfPresent(VoiceToolUserBinding.self, forKey: .verifiedBinding)
         self.voiceKeyMode = try container.decode(VoiceKeyMode.self, forKey: .voiceKeyMode)
-        self.fnTapModeEnabled = try container.decode(Bool.self, forKey: .fnTapModeEnabled)
+        self.tapModeEnabled = try container.decodeIfPresent(Bool.self, forKey: .tapModeEnabled)
+            ?? legacyContainer.decode(Bool.self, forKey: .fnTapModeEnabled)
         self.selectedRemoteProfileID = try container.decodeIfPresent(UUID.self, forKey: .selectedRemoteProfileID)
         self.initialRemoteProfileIDs = try container.decode([UUID].self, forKey: .initialRemoteProfileIDs)
         self.initialRemoteHIDInputModes = try container.decodeIfPresent(
@@ -128,7 +130,7 @@ extension AppSettings {
             preferredGesture: onboardingPreferredGesture,
             verifiedBinding: verifiedVoiceToolBinding,
             voiceKeyMode: voiceKeyMode,
-            fnTapModeEnabled: voiceFnTapModeEnabled,
+            tapModeEnabled: voiceTapModeEnabled,
             selectedRemoteProfileID: selectedRemoteProfileID,
             initialRemoteProfileIDs: remoteDeviceProfiles.map(\.id),
             initialRemoteHIDInputModes: Dictionary(
@@ -193,7 +195,7 @@ extension AppSettings {
         onboardingPreferredGesture = configuration.preferredGesture
         verifiedVoiceToolBinding = configuration.verifiedBinding
         voiceKeyMode = configuration.voiceKeyMode
-        voiceFnTapModeEnabled = configuration.fnTapModeEnabled
+        voiceTapModeEnabled = configuration.tapModeEnabled
         if let savedBypass = configuration.bypassInputSourceSwitching {
             bypassInputSourceSwitching = savedBypass
         }
@@ -321,7 +323,7 @@ extension AppSettings {
     func beginOnboardingVoiceTrial(_ plan: OnboardingVoicePairingPlan) {
         resetVoiceShortcutToPrimary()
         onboardingVoiceTrigger = VoiceTriggerConfiguration(voiceKeyMode: plan.binding.shortcut,
-            voiceFnTapModeEnabled: plan.fnTapModeEnabled)
+            voiceTapModeEnabled: plan.tapModeEnabled)
         var trialBinding = plan.binding
         trialBinding.validationState = .staged
         trialBinding.verifiedAt = nil
@@ -335,7 +337,7 @@ extension AppSettings {
                 "control_source=\(plan.controlSource.rawValue) " +
                 "gesture=\(plan.binding.gestureMode.rawValue) " +
                 "shortcut=\(plan.binding.shortcut.rawValue) " +
-                "fn_tap=\(plan.fnTapModeEnabled) " +
+                "tap_mode=\(plan.tapModeEnabled) " +
                 "binding_source=\(plan.binding.source.rawValue)"
         )
     }
@@ -346,7 +348,7 @@ extension AppSettings {
         let verified = stagedVoiceToolBinding.verified(at: date)
         resetVoiceShortcutToPrimary()
         voiceKeyMode = verified.shortcut
-        voiceFnTapModeEnabled = verified.gestureMode == .toggle
+        voiceTapModeEnabled = verified.gestureMode == .toggle
         onboardingVoiceTrigger = nil
         verifiedVoiceToolBinding = verified
         if verified.tool != previousTool || verified.tool.preferredInputSourceID == nil {
@@ -372,14 +374,14 @@ extension AppSettings {
         guard mode != selectedVoiceTrigger.voiceKeyMode else { return }
         discardOnboardingVoiceTrial()
         onboardingVoiceTrigger = VoiceTriggerConfiguration(voiceKeyMode: mode,
-            voiceFnTapModeEnabled: selectedVoiceTrigger.voiceFnTapModeEnabled)
+            voiceTapModeEnabled: selectedVoiceTrigger.voiceTapModeEnabled)
         onboardingPreferredGesture = nil
     }
 
-    func selectOnboardingFnTapMode(_ enabled: Bool) {
+    func selectOnboardingTapMode(_ enabled: Bool) {
         discardOnboardingVoiceTrial()
         onboardingVoiceTrigger = VoiceTriggerConfiguration(voiceKeyMode: selectedVoiceTrigger.voiceKeyMode,
-            voiceFnTapModeEnabled: enabled)
+            voiceTapModeEnabled: enabled)
         onboardingPreferredGesture = nil
     }
 

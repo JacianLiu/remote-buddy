@@ -321,7 +321,7 @@ struct ProductBoundaryTests {
             preferredGesture: .toggle
         )
         #expect(chromecastTogglePlan?.binding.gestureMode == .toggle)
-        #expect(chromecastTogglePlan?.fnTapModeEnabled == true)
+        #expect(chromecastTogglePlan?.tapModeEnabled == true)
     }
 
     @Test func chatterflyUsesGlobalHoldToTalkWithoutSwitchingInputSources() throws {
@@ -338,7 +338,7 @@ struct ProductBoundaryTests {
             let plan = try #require(OnboardingVoicePairingPlan.resolve(tool: tool, controlSource: source))
             #expect(plan.binding.gestureMode == .hold)
             #expect(plan.binding.shortcut == .suggestedShortcut)
-            #expect(!plan.fnTapModeEnabled)
+            #expect(!plan.tapModeEnabled)
         }
         let toggle = VoiceToolUserBinding(tool: tool, shortcut: .suggestedShortcut,
             gestureMode: .toggle, source: .manuallyConfirmed, validationState: .staged,
@@ -394,7 +394,7 @@ struct ProductBoundaryTests {
         #expect(plan.binding.shortcut == shortcut)
         #expect(plan.binding.gestureMode == .hold)
         #expect(plan.binding.validationState == .staged)
-        #expect(!plan.fnTapModeEnabled)
+        #expect(!plan.tapModeEnabled)
     }
 
     @Test func globalVoiceDiagnosticsIncludeChatterflyAndDoubaoOnly() {
@@ -422,8 +422,8 @@ struct ProductBoundaryTests {
             "settings.integration.shortcut_title",
             "onboarding.voice_tool.voice_buddy.website",
             "onboarding.summary.tap_mode",
-            "connection.voice_fn_tap.enabled",
-            "connection.voice_fn_tap.hint_short",
+            "connection.voice_tap.enabled",
+            "connection.voice_tap.hint_short",
         ]
         for language in [AppLanguage.english, .simplifiedChinese] {
             localization.select(language)
@@ -438,12 +438,12 @@ struct ProductBoundaryTests {
         #expect(localization.text("settings.integration.shortcut_title") == "集成设置")
         #expect(localization.text("settings.integration.tap_enabled") == "点按模式：已开启")
         #expect(localization.text("settings.integration.tap_disabled") == "点按模式：未开启")
-        #expect(localization.text("connection.voice_fn_tap.enabled") == "点按热键模式（当输入工具只支持点按模式时）")
-        #expect(!localization.text("connection.voice_fn_tap.hint_short").contains("遥控器需一直按住"))
+        #expect(localization.text("connection.voice_tap.enabled") == "点按热键模式（当输入工具只支持点按模式时）")
+        #expect(!localization.text("connection.voice_tap.hint_short").contains("遥控器需一直按住"))
         #expect(localization.text("onboarding.summary.tap_mode") == "点按热键模式")
         localization.select(.english)
         #expect(localization.text("settings.integration.shortcut_title") == "Integration Settings")
-        #expect(!localization.text("connection.voice_fn_tap.hint_short").contains("hold-to-talk remote"))
+        #expect(!localization.text("connection.voice_tap.hint_short").contains("hold-to-talk remote"))
         #expect(localization.text("onboarding.summary.tap_mode") == "Tap Hotkey Mode")
     }
 

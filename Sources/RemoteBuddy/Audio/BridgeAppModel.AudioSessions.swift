@@ -14,7 +14,7 @@ extension BridgeAppModel {
         // A connected remote is not an audio source. Keep the engine only while
         // delivering voice or finishing buffered Fn-tap audio.
         hasActiveVirtualAudioSource || voiceSession.pendingStart.identifier != nil ||
-            voiceFnTapSession.hasPendingAudioSession || longRecordingRequested ||
+            voiceTapSession.hasPendingAudioSession || longRecordingRequested ||
             smartToggle.isActive
     }
 

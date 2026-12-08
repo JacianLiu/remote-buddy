@@ -6,11 +6,11 @@ import CoreBluetooth
 import Foundation
 
 extension BridgeAppModel {
-    func makeVoiceFnTapSession(
+    func makeVoiceTapSession(
         schedule: @escaping OperationScheduler = ScheduledOperation.mainQueue
-    ) -> VoiceFnTapSessionController {
+    ) -> VoiceTapSessionController {
         var startTarget: ApplicationIntegrationController.VoiceInputTarget?
-        return VoiceFnTapSessionController(
+        return VoiceTapSessionController(
             startTapCount: { [weak self] in
                 self?.settings.onboardingVoiceTool.functionKeyStartTapCount ?? 1
             },
@@ -42,7 +42,7 @@ extension BridgeAppModel {
                 return submitted
             },
             enqueueAudio: { [weak self] samples in
-                self?.enqueueVoiceFnTapAudio(samples)
+                self?.enqueueVoiceTapAudio(samples)
             },
             drainAudio: { [weak self] operationID, completion in
                 guard let self else {
@@ -50,28 +50,28 @@ extension BridgeAppModel {
                     return
                 }
                 self.audio.output.endSessionAfterDraining(
-                    source: "voice_fn_tap",
+                    source: "voice_tap",
                     operationID: operationID,
                     maximumDelay: self.audio.output.pendingPlaybackDuration + 0.75
                 ) { outcome in
                     AppLogger.shared.write(
-                        "VOICE FN TAP playback_stop operation_id=\(operationID) " +
+                        "VOICE TAP playback_stop operation_id=\(operationID) " +
                             "phase=completed result=\(outcome.rawValue)"
                     )
                     completion()
                 }
             },
             onFailure: { [weak self] failure in
-                self?.handleVoiceFnTapFailure(failure)
+                self?.handleVoiceTapFailure(failure)
             },
-            enqueuePreRollAudio: { [weak self] in self?.enqueueVoiceFnTapAudio($0, isPreRoll: true) },
+            enqueuePreRollAudio: { [weak self] in self?.enqueueVoiceTapAudio($0, isPreRoll: true) },
             pendingPlaybackDuration: { [weak self] in self?.audio.output.pendingPlaybackDuration ?? 0 },
             logger: { AppLogger.shared.write($0) },
             onIdle: { [weak self, trigger = voiceTapTrigger] in
                 trigger.reset()
                 self?.preferredInputSourceMonitor.endVoiceSession()
                 self?.flushPendingVoiceToolMappingRefresh()
-                self?.releaseVirtualAudioOutputIfUnused(reason: "voice_fn_tap_idle")
+                self?.releaseVirtualAudioOutputIfUnused(reason: "voice_tap_idle")
                 KeyboardInjector.startPostVoicePhantomModifierSweep()
             }
         )
@@ -175,7 +175,7 @@ extension BridgeAppModel {
         started && !isTerminating && !audio.suspensionState.suspendsHIDMonitoring &&
             !isStreaming && !voiceSession.isActive && !hasPendingBluetoothVoiceWork &&
             voiceSession.pendingStart.identifier == nil && !voiceKeyLatch.isHeld &&
-            !voiceKeyActivationInProgress && !voiceFnTapSession.requiresCleanupBeforeMapping
+            !voiceKeyActivationInProgress && !voiceTapSession.requiresCleanupBeforeMapping
     }
 
     func flushPendingVoiceToolMappingRefresh(applyMappings: (() -> Void)? = nil) {
@@ -221,39 +221,39 @@ extension BridgeAppModel {
         flushPendingVoiceToolMappingRefresh()
     }
     var requiresOrderedVoiceFn: Bool {
-        (settings.effectiveVoiceKeyMode == .function && !settings.effectiveVoiceFnTapModeEnabled &&
+        (settings.effectiveVoiceKeyMode == .function && !settings.effectiveVoiceTapModeEnabled &&
             !settings.enabledApplicationIntegrations.isEmpty) || OrderedVoiceActivationPolicy.needsSoftwareFn(
             mode: settings.effectiveVoiceKeyMode,
-            fnTapEnabled: settings.effectiveVoiceFnTapModeEnabled,
+            tapModeEnabled: settings.effectiveVoiceTapModeEnabled,
             preferredInputSourceID: settings.onboardingVoiceTool.preferredInputSourceID
         )
     }
     /// Native Xiaomi services remain present when the selected card is a
     /// G9N9N. Their mapping follows the global trigger, not the selected family.
     var shouldNeutralizeNativeVoiceKey: Bool {
-        settings.effectiveVoiceKeyMode != .function || settings.effectiveVoiceFnTapModeEnabled || requiresOrderedVoiceFn
+        settings.effectiveVoiceKeyMode != .function || settings.effectiveVoiceTapModeEnabled || requiresOrderedVoiceFn
     }
 
     var isVoiceConfigurationBusy: Bool {
         isStreaming || hasActiveVirtualAudioSource || voiceKeyLatch.isHeld ||
             voiceKeyActivationInProgress || voiceSession.pendingStart.identifier != nil ||
-            voiceFnTapSession.requiresCleanupBeforeMapping || voiceKeyReleaseRetry != nil ||
+            voiceTapSession.requiresCleanupBeforeMapping || voiceKeyReleaseRetry != nil ||
             smartToggle.isActive
     }
 
-    func handleVoiceFnTapFailure(_ failure: VoiceFnTapFailure) {
-        releaseVirtualAudioOutputIfUnused(reason: "voice_fn_tap_failed")
-        if voiceFnTapSession.releaseRecoveryBlocked {
+    func handleVoiceTapFailure(_ failure: VoiceTapFailure) {
+        releaseVirtualAudioOutputIfUnused(reason: "voice_tap_failed")
+        if voiceTapSession.releaseRecoveryBlocked {
             voiceShortcutStatus = LocalizedMessage("voice_button.status.cleanup_failed")
-            AppLogger.shared.write("VOICE FN TAP cleanup blocked reason=accessibility_unavailable")
+            AppLogger.shared.write("VOICE TAP cleanup blocked reason=accessibility_unavailable")
             return
         }
         let fallback = settings.isTestingVoiceTrigger ? "discard_trial" : "preserve_tap_mode"
-        AppLogger.shared.write("VOICE FN TAP failed reason=\(failure.rawValue) fallback=\(fallback)")
+        AppLogger.shared.write("VOICE TAP failed reason=\(failure.rawValue) fallback=\(fallback)")
         if settings.isTestingVoiceTrigger {
             settings.discardOnboardingVoiceTrial()
         }
-        voiceFnTapSession.setEnabled(false)
+        voiceTapSession.setEnabled(false)
         applyHIDSettings()
     }
 
@@ -262,7 +262,7 @@ extension BridgeAppModel {
     ) -> HIDPermissionRequest {
         let requiresInputMonitoring = settings.onboardingControlMethod.requiresInputMonitoringPermission
             || !settings.remoteDeviceProfiles.isEmpty
-        let requiresAccessibility = settings.effectiveVoiceFnTapModeEnabled
+        let requiresAccessibility = settings.effectiveVoiceTapModeEnabled
             || requiresOrderedVoiceFn
             || settings.effectiveVoiceKeyMode.requiresAccessibility
             || !settings.enabledApplicationIntegrations.isEmpty

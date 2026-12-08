@@ -250,7 +250,7 @@ extension BridgeAppModel {
                 voiceSession.isActive = false
                 voiceSession.activeDeviceIdentifier = nil
                 voiceSession.commandAudio.cancel()
-                _ = voiceFnTapSession.stopVoice()
+                _ = voiceTapSession.stopVoice()
                 releaseVoiceKeyIfNeeded(forceSoftware: true)
                 endVoiceSessionIfNeeded(flushAudio: false)
             }
@@ -259,7 +259,7 @@ extension BridgeAppModel {
             if longRecordingRequested {
                 finishLongRecording(reason: "onboarding_remote_removed")
             }
-            _ = voiceFnTapSession.stopVoice()
+            _ = voiceTapSession.stopVoice()
             _ = releaseVoiceKeyIfNeeded()
             endVoiceSessionIfNeeded(flushAudio: false)
         }

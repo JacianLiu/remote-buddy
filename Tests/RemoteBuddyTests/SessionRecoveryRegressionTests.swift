@@ -24,7 +24,7 @@ struct SessionRecoveryRegressionTests {
         let clock = ControlledTestScheduler()
         var canRelease = false
         var completions = 0
-        let session = VoiceFnTapSessionController(startDelay: 0, tapDuration: 0.1,
+        let session = VoiceTapSessionController(startDelay: 0, tapDuration: 0.1,
             schedule: clock.voiceSchedule,
             setTriggerPressed: { down in down || canRelease }, enqueueAudio: { _ in },
             drainAudio: { _, done in done() }, onFailure: { _ in })
@@ -45,7 +45,7 @@ struct SessionRecoveryRegressionTests {
     @Test func failedReleaseBacksOffWithOneTimerAndResetsAfterRecovery() {
         let clock = ControlledTestScheduler()
         var canRelease = false
-        let session = VoiceFnTapSessionController(startDelay: 0, tapDuration: 0.1,
+        let session = VoiceTapSessionController(startDelay: 0, tapDuration: 0.1,
             schedule: clock.voiceSchedule,
             setTriggerPressed: { down in down || canRelease }, enqueueAudio: { _ in },
             drainAudio: { _, done in done() }, onFailure: { _ in })
@@ -80,7 +80,7 @@ struct SessionRecoveryRegressionTests {
         let clock = ControlledTestScheduler()
         var allowRelease = false
         var answers: [Bool] = []
-        let session = VoiceFnTapSessionController(startDelay: 0, tapDuration: 0.1,
+        let session = VoiceTapSessionController(startDelay: 0, tapDuration: 0.1,
             schedule: clock.voiceSchedule, setTriggerPressed: { $0 || allowRelease },
             enqueueAudio: { _ in }, drainAudio: { _, completion in completion() }, onFailure: { _ in })
         session.setEnabled(true)
@@ -107,7 +107,7 @@ struct SessionRecoveryRegressionTests {
         let clock = ControlledTestScheduler()
         var allowRelease = false
         var answers: [Bool] = []
-        let session = VoiceFnTapSessionController(startDelay: 0, tapDuration: 0.1,
+        let session = VoiceTapSessionController(startDelay: 0, tapDuration: 0.1,
             schedule: clock.voiceSchedule, setTriggerPressed: { $0 || allowRelease },
             enqueueAudio: { _ in }, drainAudio: { _, done in done() }, onFailure: { _ in })
         session.setEnabled(true)
@@ -363,7 +363,7 @@ struct SessionRecoveryRegressionTests {
     @Test func rejectedVoiceRequestsLogTheirActualReason() {
         let clock = ControlledTestScheduler()
         var logs: [String] = []
-        let session = VoiceFnTapSessionController(startDelay: 0,
+        let session = VoiceTapSessionController(startDelay: 0,
             schedule: clock.voiceSchedule, setTriggerPressed: { _ in true },
             enqueueAudio: { _ in }, drainAudio: { _, done in done() },
             onFailure: { _ in }, logger: { logs.append($0) })
@@ -374,9 +374,9 @@ struct SessionRecoveryRegressionTests {
         #expect(!session.startVoice())
         session.suspend()
         #expect(!session.startVoice())
-        #expect(logs.contains("VOICE FN TAP start rejected reason=disabled"))
-        #expect(logs.contains("VOICE FN TAP start rejected reason=key_held"))
-        #expect(logs.contains("VOICE FN TAP start rejected reason=suspended"))
+        #expect(logs.contains("VOICE TAP start rejected reason=disabled"))
+        #expect(logs.contains("VOICE TAP start rejected reason=key_held"))
+        #expect(logs.contains("VOICE TAP start rejected reason=suspended"))
     }
 
     @Test func manualUpdateCheckCancelsInformationDeadlineAndWaitsForUpdater() {
@@ -409,7 +409,7 @@ struct SessionRecoveryRegressionTests {
     @Test func destroyingSessionReleasesHeldKeyAndCancelsDelayedTap() {
         let clock = ControlledTestScheduler()
         var events: [Bool] = []
-        var session: VoiceFnTapSessionController? = VoiceFnTapSessionController(startDelay: 0,
+        var session: VoiceTapSessionController? = VoiceTapSessionController(startDelay: 0,
             schedule: clock.voiceSchedule,
             setTriggerPressed: { events.append($0); return true }, enqueueAudio: { _ in },
             drainAudio: { _, done in done() }, onFailure: { _ in })

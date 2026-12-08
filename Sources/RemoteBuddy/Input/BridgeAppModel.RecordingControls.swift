@@ -202,7 +202,7 @@ extension BridgeAppModel {
         }
         voiceSession.activeDeviceIdentifier = nil
         voiceSession.isActive = false
-        _ = voiceFnTapSession.stopVoice()
+        _ = voiceTapSession.stopVoice()
         releaseVoiceKeyIfNeeded(forceSoftware: false)
         endVoiceSessionIfNeeded(flushAudio: true)
         AppLogger.shared.write("RC003 EXTENSION finished reason=\(reason)")
@@ -276,7 +276,7 @@ extension BridgeAppModel {
             _ = bridge?.requestMicrophoneClose()
         }
         voiceSession.end()
-        _ = voiceFnTapSession.stopVoice()
+        _ = voiceTapSession.stopVoice()
         releaseVoiceKeyIfNeeded(forceSoftware: true)
         endVoiceSessionIfNeeded(flushAudio: false)
         releaseVirtualAudioOutputIfUnused(reason: "g9n9n_smart_toggle_\(reason)")

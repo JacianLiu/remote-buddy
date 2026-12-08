@@ -168,7 +168,7 @@ struct InputLifecycleRegressionTests {
         var operations: [() -> Void] = []
         var allowRelease = false
         var callbacks = 0
-        let session = VoiceFnTapSessionController(
+        let session = VoiceTapSessionController(
             startDelay: 0, tapDuration: 0,
             schedule: { _, operation in
                 operations.append(operation)

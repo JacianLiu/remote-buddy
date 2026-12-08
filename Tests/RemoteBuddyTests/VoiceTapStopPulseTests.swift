@@ -2,13 +2,13 @@ import Testing
 @testable import RemoteBuddy
 
 @Suite("Voice presses during stop pulses")
-struct VoiceFnStopPulseTests {
+struct VoiceTapStopPulseTests {
     @Test(arguments: [1, 2], [false, true])
     func queuedPressWaitsForReleaseAndPreservesItsAudio(startTaps: Int, quickRelease: Bool) {
         let clock = ControlledTestScheduler()
         var edges: [Bool] = []
         var audio: [[Int16]] = []
-        let session = VoiceFnTapSessionController(startTapCount: { startTaps },
+        let session = VoiceTapSessionController(startTapCount: { startTaps },
             maximumPreRollSampleCount: 4, schedule: clock.voiceSchedule,
             setTriggerPressed: { edges.append($0); return true },
             enqueueAudio: { audio.append($0) }, drainAudio: { _, done in done() },
@@ -42,7 +42,7 @@ struct VoiceFnStopPulseTests {
         var allowRelease = true
         var downs = 0
         var audio: [[Int16]] = []
-        let session = VoiceFnTapSessionController(schedule: clock.voiceSchedule,
+        let session = VoiceTapSessionController(schedule: clock.voiceSchedule,
             setTriggerPressed: { down in
                 if down { downs += 1 }
                 return down || allowRelease
