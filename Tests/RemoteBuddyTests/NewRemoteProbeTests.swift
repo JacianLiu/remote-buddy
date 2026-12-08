@@ -410,4 +410,167 @@ struct NewRemoteProbeTests {
             allowUnattributedWhenRedacted: false
         ))
     }
+
+    @Test func hidEventSampleFiltersAllZeroReleaseReportsAndValues() {
+        let report2Press = NewRemoteProbeHIDEventSample(
+            elapsedMilliseconds: 100,
+            kind: "report",
+            reportID: 2,
+            byteCount: 3,
+            rawHex: "02 05 00",
+            usagePage: nil,
+            usage: nil,
+            integerValue: nil
+        )
+        #expect(!report2Press.isAllZeroRelease)
+        #expect(report2Press.shouldMarkButtonCaptured)
+
+        let report2Release = NewRemoteProbeHIDEventSample(
+            elapsedMilliseconds: 200,
+            kind: "report",
+            reportID: 2,
+            byteCount: 3,
+            rawHex: "02 00 00",
+            usagePage: nil,
+            usage: nil,
+            integerValue: nil
+        )
+        #expect(report2Release.isAllZeroRelease)
+        #expect(!report2Release.shouldMarkButtonCaptured)
+
+        let report1Release = NewRemoteProbeHIDEventSample(
+            elapsedMilliseconds: 300,
+            kind: "report",
+            reportID: 1,
+            byteCount: 7,
+            rawHex: "01 00 00 00 00 00 00",
+            usagePage: nil,
+            usage: nil,
+            integerValue: nil
+        )
+        #expect(report1Release.isAllZeroRelease)
+        #expect(!report1Release.shouldMarkButtonCaptured)
+
+        let report1Press = NewRemoteProbeHIDEventSample(
+            elapsedMilliseconds: 310,
+            kind: "report",
+            reportID: 1,
+            byteCount: 7,
+            rawHex: "01 01 00 00 00 00 00",
+            usagePage: nil,
+            usage: nil,
+            integerValue: nil
+        )
+        #expect(!report1Press.isAllZeroRelease)
+        #expect(report1Press.shouldMarkButtonCaptured)
+
+        let report0Release = NewRemoteProbeHIDEventSample(
+            elapsedMilliseconds: 400,
+            kind: "report",
+            reportID: 0,
+            byteCount: 8,
+            rawHex: "00 00 00 00 00 00 00 00",
+            usagePage: nil,
+            usage: nil,
+            integerValue: nil
+        )
+        #expect(report0Release.isAllZeroRelease)
+        #expect(!report0Release.shouldMarkButtonCaptured)
+
+        let report0Press = NewRemoteProbeHIDEventSample(
+            elapsedMilliseconds: 410,
+            kind: "report",
+            reportID: 0,
+            byteCount: 8,
+            rawHex: "00 01 00 00 00 00 00 00",
+            usagePage: nil,
+            usage: nil,
+            integerValue: nil
+        )
+        #expect(!report0Press.isAllZeroRelease)
+        #expect(report0Press.shouldMarkButtonCaptured)
+
+        let valuePress = NewRemoteProbeHIDEventSample(
+            elapsedMilliseconds: 500,
+            kind: "value",
+            reportID: 2,
+            byteCount: nil,
+            rawHex: nil,
+            usagePage: 0x0C,
+            usage: 0x41,
+            integerValue: 1
+        )
+        #expect(!valuePress.isAllZeroRelease)
+        #expect(valuePress.shouldMarkButtonCaptured)
+
+        let valueRelease = NewRemoteProbeHIDEventSample(
+            elapsedMilliseconds: 550,
+            kind: "value",
+            reportID: 2,
+            byteCount: nil,
+            rawHex: nil,
+            usagePage: 0x0C,
+            usage: 0x41,
+            integerValue: 0
+        )
+        #expect(valueRelease.isAllZeroRelease)
+        #expect(!valueRelease.shouldMarkButtonCaptured)
+    }
+
+    @Test func micOpenProbeFallbackCandidatesExcludePrimaryCommand() {
+        let v10Fallbacks = NewRemoteProbeVoiceMicOpenProbe.fallbackCandidates(
+            version: 0x0100,
+            codec: 0x02,
+            primaryPayload: Data([0x0C, 0x00])
+        )
+        #expect(v10Fallbacks.map(\.payload) == [
+            Data([0x0C, 0x00, 0x02]),
+            Data([0x0C, 0x03]),
+            Data([0x0C, 0x01]),
+        ])
+
+        let legacyFallbacks = NewRemoteProbeVoiceMicOpenProbe.fallbackCandidates(
+            version: 0x0004,
+            codec: 0x02,
+            primaryPayload: Data([0x0C, 0x00, 0x02])
+        )
+        #expect(legacyFallbacks.map(\.payload) == [
+            Data([0x0C, 0x03]),
+            Data([0x0C, 0x01]),
+        ])
+    }
+
+    @Test func btleServerConsumeAttributionPreventsCrosstalkAfterConsumingDispatch() {
+        let target = UUID()
+        let other = UUID()
+        var pending: [(peripheral: UUID, timestamp: TimeInterval)] = [
+            (target, 10.000),
+        ]
+
+        #expect(NewRemoteProbeBTLEServerReader.consumeAttribution(
+            at: 10.016,
+            targetPeripheral: target,
+            pendingIndications: &pending,
+            allowUnattributedWhenRedacted: false
+        ))
+        #expect(pending.isEmpty)
+
+        // A second report 24ms later (e.g. mouse packet without its own dispatch) must not match target.
+        #expect(!NewRemoteProbeBTLEServerReader.consumeAttribution(
+            at: 10.040,
+            targetPeripheral: target,
+            pendingIndications: &pending,
+            allowUnattributedWhenRedacted: false
+        ))
+
+        // Foreign indication is consumed when a foreign report arrives so later target dispatch isn't tainted.
+        pending = [(other, 20.000)]
+        #expect(!NewRemoteProbeBTLEServerReader.consumeAttribution(
+            at: 20.010,
+            targetPeripheral: target,
+            pendingIndications: &pending,
+            allowUnattributedWhenRedacted: false
+        ))
+        #expect(pending.isEmpty)
+    }
 }

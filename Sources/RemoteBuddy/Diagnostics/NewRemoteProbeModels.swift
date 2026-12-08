@@ -100,6 +100,28 @@ struct NewRemoteProbeHIDEventSample: Equatable, Codable {
     let usagePage: Int?
     let usage: Int?
     let integerValue: Int?
+
+    var isAllZeroRelease: Bool {
+        switch kind {
+        case "value":
+            return (integerValue ?? 0) == 0
+        case "report":
+            guard let rawHex, !rawHex.isEmpty else { return false }
+            let parsedBytes = rawHex.split(separator: " ").compactMap { UInt8($0, radix: 16) }
+            guard !parsedBytes.isEmpty else { return false }
+            var payload = parsedBytes[...]
+            if reportID > 0, payload.count > 1, payload.first == UInt8(truncatingIfNeeded: reportID) {
+                payload = payload.dropFirst()
+            }
+            return !payload.isEmpty && payload.allSatisfy { $0 == 0 }
+        default:
+            return false
+        }
+    }
+
+    var shouldMarkButtonCaptured: Bool {
+        !isAllZeroRelease
+    }
 }
 
 struct NewRemoteProbeMacOSKeyEvent: Equatable, Codable {
@@ -246,6 +268,26 @@ enum NewRemoteProbeVoiceNotificationClassifier {
             return .atvvAudio
         }
         return .unknownCharacteristicNotify
+    }
+}
+
+struct NewRemoteProbeMicOpenCandidate: Equatable, Sendable {
+    let label: String
+    let payload: Data
+}
+
+enum NewRemoteProbeVoiceMicOpenProbe {
+    static func fallbackCandidates(
+        version: UInt16,
+        codec: UInt8,
+        primaryPayload: Data
+    ) -> [NewRemoteProbeMicOpenCandidate] {
+        let raw: [NewRemoteProbeMicOpenCandidate] = [
+            NewRemoteProbeMicOpenCandidate(label: "legacy_codec_explicit", payload: Data([0x0C, 0x00, codec])),
+            NewRemoteProbeMicOpenCandidate(label: "v10_mode_htt", payload: Data([0x0C, 0x03])),
+            NewRemoteProbeMicOpenCandidate(label: "v10_mode_ptt", payload: Data([0x0C, 0x01])),
+        ]
+        return raw.filter { $0.payload != primaryPayload }
     }
 }
 

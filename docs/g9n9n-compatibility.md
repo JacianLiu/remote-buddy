@@ -21,7 +21,7 @@ G9N9N 兼容款众多，同为 VID/PID `18D1:9450`、DIS 型号 `A0` 甚至同�
 
 ## 已知型号速查（收到 probe 报告时先对照此表）
 
-上面按 HID / 固件批次展开，下表按**产品型号**汇总目前见过的 Google ATVV 遥控器。GY3LE 与 ZTKA-IR57 的 VID/PID 完全相同，**只能靠 DIS `2A24`（probe 报告里的 `model_number_2A24`）区分**；小米 RC001/RC003、T1-Remote 与 Apple Siri Remote 属于其他协议族，不在本文档范围。每条结论对应的用户报告与原始 probe 数据见 [Probe 检测遥控器台账](probe-detected-remotes.md)。
+上面按 HID / 固件批次展开，下表按**产品型号**汇总目前见过的 Google ATVV 遥控器。GY3LE 与 #374 ZTKA-IR57 批次的 VID/PID 完全相同；代码暂以 DIS `2A24`（probe 报告里的 `model_number_2A24`）做默认区分，但实测中也已见到 `2A24=ZTKA-IR57` 出现在不支持的 GY3LE 外壳高仿样机（固件 `26.5` / `V1.02`）上，因此仅凭 `2A24` 不能保证与 #374 兼容款行为一致；小米 RC001/RC003、T1-Remote 与 Apple Siri Remote 属于其他协议族，不在本文档范围。每条结论对应的用户报告、原始 probe 数据与不支持反例见 [Probe 检测遥控器台账](probe-detected-remotes.md)。
 
 | 型号 | VID / PID | DIS `2A24`（`model_number_2A24`） | 普通按键格式 | 语音格式 | 接入方式 | 证据状态 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -31,7 +31,7 @@ G9N9N 兼容款众多，同为 VID/PID `18D1:9450`、DIS 型号 `A0` 甚至同�
 
 判断规则（对应 `G9N9NProtocol.resolveGoogleStreamerModel`）：
 
-- `model_number_2A24=ZTKA-IR57` → 判为 `.chromecastVoiceRemote`（紧凑键码 + 8 kHz 语音）。
+- `model_number_2A24=ZTKA-IR57` → 判为 `.chromecastVoiceRemote`（按 #374 紧凑键码 + 8 kHz 语音处理；注意不支持的 GY3LE 外壳高仿样机 `FW 26.5 / V1.02` 同样报此值，详见 [Probe 检测遥控器台账](probe-detected-remotes.md#已知不支持的反例--仿制样机)，因此不能仅凭 `2A24=ZTKA-IR57` 判定设备一定能按 #374 兼容款正常工作，仍需以实际按键与语音测试为准）。
 - `18D1:9451` 且 `2A24` 为其他值 → 判为 `.googleStreamerVoiceRemote`（GY3LE，indexed consumer 键码 + 16 kHz 语音）。
 - `2A24` 读取失败会回退成 GY3LE，日志里可查 `BLE MODEL fallback=google_streamer_voice_remote reason=...`；此时若按键全失效，优先怀疑这条回退路径。
 

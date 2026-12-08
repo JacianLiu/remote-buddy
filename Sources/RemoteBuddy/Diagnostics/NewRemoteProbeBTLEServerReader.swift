@@ -151,19 +151,20 @@ final class NewRemoteProbeBTLEServerReader: @unchecked Sendable {
         }
     }
 
-    static func isAttributedToTarget(
+    static func consumeAttribution(
         at timestamp: TimeInterval,
         targetPeripheral: UUID?,
-        pendingIndications: [(peripheral: UUID, timestamp: TimeInterval)],
+        pendingIndications: inout [(peripheral: UUID, timestamp: TimeInterval)],
         allowUnattributedWhenRedacted: Bool
     ) -> Bool {
-        let valid = pendingIndications.filter {
-            let delta = timestamp - $0.timestamp
+        let validIndices = pendingIndications.indices.filter { index in
+            let delta = timestamp - pendingIndications[index].timestamp
             return delta >= -0.005 && delta <= BTLEServerReportLog.attributionWindow
         }
-        if !valid.isEmpty {
-            let distinct = Set(valid.map(\.peripheral))
+        if !validIndices.isEmpty {
+            let distinct = Set(validIndices.map { pendingIndications[$0].peripheral })
             guard distinct.count == 1, let only = distinct.first else { return false }
+            pendingIndications.remove(at: validIndices[0])
             if let targetPeripheral {
                 return only == targetPeripheral
             }
@@ -177,11 +178,26 @@ final class NewRemoteProbeBTLEServerReader: @unchecked Sendable {
         return pendingIndications.isEmpty && targetPeripheral == nil
     }
 
-    private func isAttributedToTarget(at timestamp: TimeInterval, allowUnattributedWhenRedacted: Bool) -> Bool {
-        Self.isAttributedToTarget(
+    static func isAttributedToTarget(
+        at timestamp: TimeInterval,
+        targetPeripheral: UUID?,
+        pendingIndications: [(peripheral: UUID, timestamp: TimeInterval)],
+        allowUnattributedWhenRedacted: Bool
+    ) -> Bool {
+        var copy = pendingIndications
+        return consumeAttribution(
             at: timestamp,
             targetPeripheral: targetPeripheral,
-            pendingIndications: pendingIndications,
+            pendingIndications: &copy,
+            allowUnattributedWhenRedacted: allowUnattributedWhenRedacted
+        )
+    }
+
+    private func isAttributedToTarget(at timestamp: TimeInterval, allowUnattributedWhenRedacted: Bool) -> Bool {
+        Self.consumeAttribution(
+            at: timestamp,
+            targetPeripheral: targetPeripheral,
+            pendingIndications: &pendingIndications,
             allowUnattributedWhenRedacted: allowUnattributedWhenRedacted
         )
     }

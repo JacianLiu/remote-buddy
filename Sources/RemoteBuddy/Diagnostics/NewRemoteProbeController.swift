@@ -119,6 +119,11 @@ final class NewRemoteProbeController: NSObject, ObservableObject {
     private var pendingServiceDiscoveries = 0
     private var pendingCharacteristicReads = 0
     private var bleProbeTimeoutTask: Task<Void, Never>?
+    private var shouldMaintainBLEConnection = false
+    private var isReconnectingBLE = false
+    private var pendingHostMicOpenAfterReconnect = false
+    private var voiceMicOpenDelayTask: Task<Void, Never>?
+    private var voiceMicOpenFallbackTask: Task<Void, Never>?
     private var voiceCaptureStartUptime: TimeInterval = 0
     private var activeVoiceSessionID: UInt8 = 0
     private var buttonCaptureStartUptime: TimeInterval = 0
@@ -223,6 +228,13 @@ final class NewRemoteProbeController: NSObject, ObservableObject {
     func stopAll() {
         bleProbeTimeoutTask?.cancel()
         bleProbeTimeoutTask = nil
+        voiceMicOpenDelayTask?.cancel()
+        voiceMicOpenDelayTask = nil
+        voiceMicOpenFallbackTask?.cancel()
+        voiceMicOpenFallbackTask = nil
+        pendingHostMicOpenAfterReconnect = false
+        shouldMaintainBLEConnection = false
+        isReconnectingBLE = false
         stopVoiceCapture()
         stopBTLELogCapture()
         stopHIDCapture()
@@ -384,6 +396,14 @@ final class NewRemoteProbeController: NSObject, ObservableObject {
             startHIDCapture()
         }
         startMacOSKeyMonitor()
+        if let peripheral = connectedPeripheral,
+           peripheral.state != .connected,
+           shouldMaintainBLEConnection,
+           centralManager?.state == .poweredOn,
+           peripheral.state != .connecting {
+            centralManager?.connect(peripheral, options: nil)
+            log("BLE reconnect triggered on entering voice step")
+        }
     }
 
     func advanceToReviewAndExport() {
@@ -402,6 +422,8 @@ final class NewRemoteProbeController: NSObject, ObservableObject {
         case .probeBluetooth:
             bleProbeTimeoutTask?.cancel()
             bleProbeTimeoutTask = nil
+            shouldMaintainBLEConnection = false
+            isReconnectingBLE = false
             isProbingBluetooth = false
             step = .selectDevice
         case .captureStandardButtons:
@@ -528,6 +550,13 @@ final class NewRemoteProbeController: NSObject, ObservableObject {
 
     func startBluetoothProbe() {
         bleProbeTimeoutTask?.cancel()
+        voiceMicOpenDelayTask?.cancel()
+        voiceMicOpenDelayTask = nil
+        voiceMicOpenFallbackTask?.cancel()
+        voiceMicOpenFallbackTask = nil
+        pendingHostMicOpenAfterReconnect = false
+        shouldMaintainBLEConnection = false
+        isReconnectingBLE = false
         bleProbeError = nil
         bleProbeCompleted = false
         bleMetadata = NewRemoteProbeDeviceMetadata()
@@ -546,6 +575,7 @@ final class NewRemoteProbeController: NSObject, ObservableObject {
             return
         }
 
+        shouldMaintainBLEConnection = true
         bleMetadata.bleName = peripheral.name ?? selectedBLECandidate?.name
         isProbingBluetooth = true
         connectedPeripheral = peripheral
@@ -765,7 +795,9 @@ final class NewRemoteProbeController: NSObject, ObservableObject {
         let trimmed = freeformButtonLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let customID = "custom-\(UUID().uuidString.prefix(8))"
-        let hasEvents = !freeformButtonEvents.isEmpty || !freeformButtonMacOSKeyEvents.isEmpty || !freeformButtonBTLEEvents.isEmpty
+        let hasEvents = freeformButtonEvents.contains(where: \.shouldMarkButtonCaptured) ||
+            !freeformButtonMacOSKeyEvents.isEmpty ||
+            freeformButtonBTLEEvents.contains(where: \.shouldMarkButtonCaptured)
         let record = NewRemoteProbeButtonRecord(
             customID: customID,
             customLabel: trimmed,
@@ -818,6 +850,7 @@ final class NewRemoteProbeController: NSObject, ObservableObject {
         buttonRecords[index].status = .pending
         buttonRecords[index].events.removeAll()
         buttonRecords[index].macOSKeyEvents.removeAll()
+        buttonRecords[index].btleServerEvents.removeAll()
         buttonCaptureStartUptime = ProcessInfo.processInfo.systemUptime
     }
 
@@ -874,7 +907,9 @@ final class NewRemoteProbeController: NSObject, ObservableObject {
         guard let index = buttonRecords.firstIndex(where: { $0.id == activeButtonID && $0.slot != nil }) else { return }
         if buttonRecords[index].events.count < 20 {
             buttonRecords[index].events.append(sample)
-            buttonRecords[index].status = .captured
+            if sample.shouldMarkButtonCaptured {
+                buttonRecords[index].status = .captured
+            }
         }
     }
 
@@ -917,7 +952,9 @@ final class NewRemoteProbeController: NSObject, ObservableObject {
         guard let index = buttonRecords.firstIndex(where: { $0.id == activeButtonID && $0.slot != nil }) else { return }
         if buttonRecords[index].events.count < 20 {
             buttonRecords[index].events.append(sample)
-            buttonRecords[index].status = .captured
+            if sample.shouldMarkButtonCaptured {
+                buttonRecords[index].status = .captured
+            }
         }
     }
 
@@ -927,6 +964,11 @@ final class NewRemoteProbeController: NSObject, ObservableObject {
         if activeVoiceTestMode != nil {
             stopVoiceCapture()
         }
+        voiceMicOpenDelayTask?.cancel()
+        voiceMicOpenDelayTask = nil
+        voiceMicOpenFallbackTask?.cancel()
+        voiceMicOpenFallbackTask = nil
+        pendingHostMicOpenAfterReconnect = false
         voiceCaptureStartUptime = ProcessInfo.processInfo.systemUptime
         activeVoiceSessionID = 0
         activeVoiceTestMode = mode
@@ -941,48 +983,155 @@ final class NewRemoteProbeController: NSObject, ObservableObject {
         }
         log("VOICE trace started mode=\(mode.rawValue)")
 
-        guard let peripheral = connectedPeripheral, peripheral.state == .connected else {
+        guard let peripheral = connectedPeripheral else {
             log("VOICE trace running without active BLE connection")
             return
         }
 
-        if let audio = atvvAudioCharacteristic {
+        guard peripheral.state == .connected else {
+            log("VOICE trace waiting for BLE reconnect")
+            if mode == .hostInitiatedMicOpen {
+                pendingHostMicOpenAfterReconnect = true
+            }
+            if peripheral.state != .connecting, centralManager?.state == .poweredOn {
+                centralManager?.connect(peripheral, options: nil)
+            }
+            return
+        }
+
+        let awaitingATVVNotify = subscribeVoiceCharacteristics(on: peripheral)
+        if mode == .hostInitiatedMicOpen {
+            if awaitingATVVNotify {
+                scheduleHostMicOpenAfterSubscriptionsOrCaps(on: peripheral, waitMs: 350)
+            } else {
+                sendPrimaryHostMicOpenAndScheduleFallbacks(on: peripheral)
+            }
+        }
+    }
+
+    private var areATVVNotificationsReady: Bool {
+        let audioReady = atvvAudioCharacteristic?.isNotifying ?? true
+        let controlReady = atvvControlCharacteristic?.isNotifying ?? true
+        return audioReady && controlReady
+    }
+
+    private func subscribeVoiceCharacteristics(on peripheral: CBPeripheral) -> Bool {
+        var awaitingATVVNotify = false
+        if let audio = atvvAudioCharacteristic, !audio.isNotifying {
             peripheral.setNotifyValue(true, for: audio)
+            awaitingATVVNotify = true
         }
-        if let control = atvvControlCharacteristic {
+        if let control = atvvControlCharacteristic, !control.isNotifying {
             peripheral.setNotifyValue(true, for: control)
+            awaitingATVVNotify = true
         }
 
-        if mode == .hostInitiatedMicOpen, let tx = atvvTransmitCharacteristic {
-            let version = parsedATVVCapabilities?.version ?? 0x0100
-            let codec = parsedATVVCapabilities?.selectedCodec ?? 0x02
-            let openCmd = ATVVProtocol.microphoneOpen(version: version, codec: codec)
-            let writeType: CBCharacteristicWriteType = tx.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
-            peripheral.writeValue(openCmd, for: tx, type: writeType)
-            hostInitiatedVoiceAttempt.hostSentMicOpen = true
-            hostInitiatedVoiceAttempt.hostMicOpenTrigger = "host_initiated_directly"
-            recordVoiceControlPacket(
-                direction: "tx",
-                uuid: tx.uuid.uuidString.uppercased(),
-                data: openCmd,
-                for: .hostInitiatedMicOpen
-            )
-            log("VOICE host_initiated sent MIC_OPEN version=\(String(format: "0x%04X", version))")
+        let standardSkip: Set<String> = ["1800", "1801", "180A", "180F", "1812"]
+        let atvvNotifyUUIDs: Set<String> = [
+            ATVVProtocol.audioUUID.uppercased(),
+            ATVVProtocol.controlUUID.uppercased(),
+        ]
+        for service in peripheral.services ?? [] {
+            guard !standardSkip.contains(service.uuid.uuidString.uppercased()) else { continue }
+            for characteristic in service.characteristics ?? [] {
+                let uuid = characteristic.uuid.uuidString.uppercased()
+                guard !atvvNotifyUUIDs.contains(uuid),
+                      characteristic.properties.contains(.notify) || characteristic.properties.contains(.indicate),
+                      !characteristic.isNotifying
+                else { continue }
+                peripheral.setNotifyValue(true, for: characteristic)
+            }
         }
+        return awaitingATVVNotify
+    }
 
-        if !atvvSummary.serviceDetected, let services = peripheral.services {
-            let standardSkip: Set<String> = ["1800", "1801", "180A", "180F", "1812"]
-            for service in services where !standardSkip.contains(service.uuid.uuidString.uppercased()) {
-                for characteristic in service.characteristics ?? [] {
-                    if characteristic.properties.contains(.notify) || characteristic.properties.contains(.indicate) {
-                        peripheral.setNotifyValue(true, for: characteristic)
-                    }
+    private func scheduleHostMicOpenAfterSubscriptionsOrCaps(on peripheral: CBPeripheral, waitMs: Int) {
+        let peripheralID = peripheral.identifier
+        voiceMicOpenDelayTask?.cancel()
+        voiceMicOpenDelayTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(waitMs))
+            } catch {
+                return
+            }
+            guard let self,
+                  let currentPeripheral = self.connectedPeripheral,
+                  currentPeripheral.identifier == peripheralID
+            else { return }
+            self.voiceMicOpenDelayTask = nil
+            self.pendingHostMicOpenAfterReconnect = false
+            self.sendPrimaryHostMicOpenAndScheduleFallbacks(on: currentPeripheral)
+        }
+    }
+
+    private func sendPrimaryHostMicOpenAndScheduleFallbacks(on peripheral: CBPeripheral) {
+        guard activeVoiceTestMode == .hostInitiatedMicOpen,
+              !hostInitiatedVoiceAttempt.hostSentMicOpen,
+              peripheral.state == .connected,
+              let tx = atvvTransmitCharacteristic
+        else { return }
+
+        let version = parsedATVVCapabilities?.version ?? 0x0100
+        let codec = parsedATVVCapabilities?.selectedCodec ?? 0x02
+        let openCmd = ATVVProtocol.microphoneOpen(version: version, codec: codec)
+        let writeType: CBCharacteristicWriteType = tx.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
+        peripheral.writeValue(openCmd, for: tx, type: writeType)
+        hostInitiatedVoiceAttempt.hostSentMicOpen = true
+        hostInitiatedVoiceAttempt.hostMicOpenTrigger = "host_initiated_directly"
+        recordVoiceControlPacket(
+            direction: "tx",
+            uuid: tx.uuid.uuidString.uppercased(),
+            data: openCmd,
+            for: .hostInitiatedMicOpen
+        )
+        let openHex = openCmd.map { String(format: "%02X", $0) }.joined(separator: " ")
+        log("VOICE host_initiated sent MIC_OPEN version=\(String(format: "0x%04X", version)) hex=\(openHex)")
+
+        let peripheralID = peripheral.identifier
+        let candidates = NewRemoteProbeVoiceMicOpenProbe.fallbackCandidates(
+            version: version,
+            codec: codec,
+            primaryPayload: openCmd
+        )
+        voiceMicOpenFallbackTask?.cancel()
+        voiceMicOpenFallbackTask = Task { @MainActor [weak self] in
+            for candidate in candidates {
+                do {
+                    try await Task.sleep(for: .milliseconds(1_200))
+                } catch {
+                    return
                 }
+                guard let self,
+                      !Task.isCancelled,
+                      self.activeVoiceTestMode == .hostInitiatedMicOpen,
+                      let currentPeripheral = self.connectedPeripheral,
+                      currentPeripheral.identifier == peripheralID,
+                      currentPeripheral.state == .connected,
+                      self.hostInitiatedVoiceAttempt.audioStreamStats.packetCount == 0,
+                      self.hostInitiatedVoiceAttempt.observedSessionIDs.isEmpty,
+                      let currentTx = self.atvvTransmitCharacteristic
+                else { return }
+
+                let fallbackWriteType: CBCharacteristicWriteType = currentTx.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
+                currentPeripheral.writeValue(candidate.payload, for: currentTx, type: fallbackWriteType)
+                self.recordVoiceControlPacket(
+                    direction: "tx",
+                    uuid: currentTx.uuid.uuidString.uppercased(),
+                    data: candidate.payload,
+                    for: .hostInitiatedMicOpen
+                )
+                let hex = candidate.payload.map { String(format: "%02X", $0) }.joined(separator: " ")
+                self.log("VOICE host_initiated fallback MIC_OPEN variant=\(candidate.label) hex=\(hex)")
             }
         }
     }
 
     func stopVoiceCapture() {
+        voiceMicOpenDelayTask?.cancel()
+        voiceMicOpenDelayTask = nil
+        voiceMicOpenFallbackTask?.cancel()
+        voiceMicOpenFallbackTask = nil
+        pendingHostMicOpenAfterReconnect = false
         guard let mode = activeVoiceTestMode else { return }
         let currentAttempt: NewRemoteProbeVoiceModeAttempt = switch mode {
         case .tapMode: tapVoiceAttempt
@@ -1262,8 +1411,43 @@ extension NewRemoteProbeController: CBCentralManagerDelegate, CBPeripheralDelega
             guard let self, peripheral.identifier == self.connectedPeripheral?.identifier else { return }
             self.bleMetadata.maxWriteWithoutResponseBytes = peripheral.maximumWriteValueLength(for: .withoutResponse)
             self.bleMetadata.maxWriteWithResponseBytes = peripheral.maximumWriteValueLength(for: .withResponse)
+            if self.bleProbeCompleted {
+                self.isReconnectingBLE = true
+                self.atvvTransmitCharacteristic = nil
+                self.atvvAudioCharacteristic = nil
+                self.atvvControlCharacteristic = nil
+                self.pendingServiceDiscoveries = 0
+                self.log("BLE reconnected mtu_no_resp=\(self.bleMetadata.maxWriteWithoutResponseBytes ?? 0)")
+                peripheral.discoverServices(nil)
+                return
+            }
             self.log("BLE connected mtu_no_resp=\(self.bleMetadata.maxWriteWithoutResponseBytes ?? 0)")
             peripheral.discoverServices(nil)
+        }
+    }
+
+    nonisolated func centralManager(
+        _ central: CBCentralManager,
+        didDisconnectPeripheral peripheral: CBPeripheral,
+        error: Error?
+    ) {
+        nonisolated(unsafe) let peripheral = peripheral
+        let errorDescription = error?.localizedDescription ?? "none"
+        Task { @MainActor [weak self] in
+            guard let self, peripheral.identifier == self.connectedPeripheral?.identifier else { return }
+            self.voiceMicOpenDelayTask?.cancel()
+            self.voiceMicOpenDelayTask = nil
+            self.voiceMicOpenFallbackTask?.cancel()
+            self.voiceMicOpenFallbackTask = nil
+            self.isReconnectingBLE = false
+            self.log("BLE disconnected reason=\(errorDescription)")
+            if self.shouldMaintainBLEConnection,
+               self.step != .selectDevice,
+               self.step != .reviewAndExport,
+               central.state == .poweredOn {
+                self.log("BLE auto-reconnect requested")
+                central.connect(peripheral, options: nil)
+            }
         }
     }
 
@@ -1320,6 +1504,32 @@ extension NewRemoteProbeController: CBCentralManagerDelegate, CBPeripheralDelega
         Task { @MainActor [weak self] in
             guard let self, peripheral.identifier == self.connectedPeripheral?.identifier else { return }
             let characteristics = service.characteristics ?? []
+
+            if self.isReconnectingBLE {
+                for characteristic in characteristics {
+                    let uuid = characteristic.uuid.uuidString.uppercased()
+                    if uuid == ATVVProtocol.transmitUUID.uppercased() {
+                        self.atvvTransmitCharacteristic = characteristic
+                    } else if uuid == ATVVProtocol.audioUUID.uppercased() {
+                        self.atvvAudioCharacteristic = characteristic
+                    } else if uuid == ATVVProtocol.controlUUID.uppercased() {
+                        self.atvvControlCharacteristic = characteristic
+                    }
+                }
+                self.pendingServiceDiscoveries = max(0, self.pendingServiceDiscoveries - 1)
+                if self.pendingServiceDiscoveries == 0 {
+                    self.isReconnectingBLE = false
+                    self.triggerATVVGetCapsIfAvailable(on: peripheral)
+                    if self.activeVoiceTestMode != nil {
+                        _ = self.subscribeVoiceCharacteristics(on: peripheral)
+                        if self.pendingHostMicOpenAfterReconnect, self.activeVoiceTestMode == .hostInitiatedMicOpen {
+                            self.scheduleHostMicOpenAfterSubscriptionsOrCaps(on: peripheral, waitMs: 600)
+                        }
+                    }
+                }
+                return
+            }
+
             var recordedChars: [NewRemoteProbeGATTCharacteristic] = []
 
             for characteristic in characteristics {
@@ -1368,8 +1578,10 @@ extension NewRemoteProbeController: CBCentralManagerDelegate, CBPeripheralDelega
               let control = atvvControlCharacteristic
         else { return }
 
-        peripheral.setNotifyValue(true, for: control)
-        if let audio = atvvAudioCharacteristic {
+        if !control.isNotifying {
+            peripheral.setNotifyValue(true, for: control)
+        }
+        if let audio = atvvAudioCharacteristic, !audio.isNotifying {
             peripheral.setNotifyValue(true, for: audio)
         }
         let request = ATVVProtocol.getCapabilitiesV10
@@ -1417,8 +1629,19 @@ extension NewRemoteProbeController: CBCentralManagerDelegate, CBPeripheralDelega
                     }
                     self.log("ATVV received CAPS_RESP hex=\(hex)")
                     self.finishBLEProbeIfReady()
+                    if self.pendingHostMicOpenAfterReconnect,
+                       self.activeVoiceTestMode == .hostInitiatedMicOpen {
+                        self.pendingHostMicOpenAfterReconnect = false
+                        self.voiceMicOpenDelayTask?.cancel()
+                        self.voiceMicOpenDelayTask = nil
+                        self.sendPrimaryHostMicOpenAndScheduleFallbacks(on: peripheral)
+                    }
                 }
                 if let mode = self.activeVoiceTestMode {
+                    if data.first == 0x04 {
+                        self.voiceMicOpenFallbackTask?.cancel()
+                        self.voiceMicOpenFallbackTask = nil
+                    }
                     self.recordVoiceControlPacket(direction: "rx", uuid: uuid, data: data, for: mode)
                     self.recordVoiceControlFrameMetadata(data, for: mode)
                     if mode != .hostInitiatedMicOpen,
@@ -1437,6 +1660,8 @@ extension NewRemoteProbeController: CBCentralManagerDelegate, CBPeripheralDelega
 
             if uuid == ATVVProtocol.audioUUID.uppercased() {
                 if let mode = self.activeVoiceTestMode {
+                    self.voiceMicOpenFallbackTask?.cancel()
+                    self.voiceMicOpenFallbackTask = nil
                     self.recordVoiceAudioPacket(uuid: uuid, data: data, for: mode)
                 }
                 return
@@ -1446,8 +1671,14 @@ extension NewRemoteProbeController: CBCentralManagerDelegate, CBPeripheralDelega
                 let classification = NewRemoteProbeVoiceNotificationClassifier.classify(characteristicUUID: uuid)
                 switch classification {
                 case .atvvAudio:
+                    self.voiceMicOpenFallbackTask?.cancel()
+                    self.voiceMicOpenFallbackTask = nil
                     self.recordVoiceAudioPacket(uuid: uuid, data: data, for: mode)
                 case .atvvControl:
+                    if data.first == 0x04 {
+                        self.voiceMicOpenFallbackTask?.cancel()
+                        self.voiceMicOpenFallbackTask = nil
+                    }
                     self.recordVoiceControlPacket(direction: "rx", uuid: uuid, data: data, for: mode)
                     self.recordVoiceControlFrameMetadata(data, for: mode)
                 case .unknownCharacteristicNotify:
@@ -1460,6 +1691,49 @@ extension NewRemoteProbeController: CBCentralManagerDelegate, CBPeripheralDelega
                         for: mode
                     )
                 }
+            }
+        }
+    }
+
+    nonisolated func peripheral(
+        _ peripheral: CBPeripheral,
+        didUpdateNotificationStateFor characteristic: CBCharacteristic,
+        error: Error?
+    ) {
+        nonisolated(unsafe) let peripheral = peripheral
+        let uuid = characteristic.uuid.uuidString.uppercased()
+        let isNotifying = characteristic.isNotifying
+        let errorDescription = error?.localizedDescription
+        Task { @MainActor [weak self] in
+            guard let self, peripheral.identifier == self.connectedPeripheral?.identifier else { return }
+            if let errorDescription {
+                self.log("BLE notify_state_failed uuid=\(uuid) error=\(errorDescription)")
+            } else if uuid == ATVVProtocol.audioUUID.uppercased() || uuid == ATVVProtocol.controlUUID.uppercased() {
+                self.log("BLE notify_state uuid=\(uuid) active=\(isNotifying)")
+            }
+            if !self.pendingHostMicOpenAfterReconnect,
+               self.voiceMicOpenDelayTask != nil,
+               self.activeVoiceTestMode == .hostInitiatedMicOpen,
+               self.areATVVNotificationsReady {
+                self.voiceMicOpenDelayTask?.cancel()
+                self.voiceMicOpenDelayTask = nil
+                self.sendPrimaryHostMicOpenAndScheduleFallbacks(on: peripheral)
+            }
+        }
+    }
+
+    nonisolated func peripheral(
+        _ peripheral: CBPeripheral,
+        didWriteValueFor characteristic: CBCharacteristic,
+        error: Error?
+    ) {
+        nonisolated(unsafe) let peripheral = peripheral
+        let uuid = characteristic.uuid.uuidString.uppercased()
+        let errorDescription = error?.localizedDescription
+        Task { @MainActor [weak self] in
+            guard let self, peripheral.identifier == self.connectedPeripheral?.identifier else { return }
+            if let errorDescription {
+                self.log("BLE write_failed uuid=\(uuid) error=\(errorDescription)")
             }
         }
     }

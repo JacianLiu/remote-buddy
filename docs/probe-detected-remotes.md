@@ -11,6 +11,22 @@
 | [#367 — Chromecast Remote](https://github.com/zfdang/remote-buddy/issues/367) | 2026-12-05T10:55:02Z / build 1123 / macOS 15.8.3 arm64 | 广播名 `Chromecast Remote`，`Google Inc.`，`2A24=A0`，固件 `26.2`，硬件 `PVT/MP`，`2A50=18D1:9450 version=0x0110` | captured=11，not_present=1，no_response=0；原生 indexed consumer 格式 | `tap=control_only_no_audio`、`hold=supported`、`host_open=supported`；16 kHz ATVV（codec `0x02`） | 原生完全支持的 G9N9N 批次（`0x0110 / 26.2`） |
 | [#374 — Google TV Remote（ZTKA-IR57）](https://github.com/zfdang/remote-buddy/issues/374) | 2026-12-06T10:34:06Z / build 1118 / macOS 26.6.2 arm64 | 广播名 `Google TV Remote`，`2A24=ZTKA-IR57`，固件 `V3.4.2.1`，硬件 `PVT`，软件 `V1.04`，`2A50=18D1:9451 version=0x0105` | Report ID `2` 紧凑 2 字节码 `01`–`0D`，音量走 Report ID `1` 6 字节；14 键全覆盖 | 8 kHz IMA-ADPCM / 134 字节帧（含 6 字节帧头）；三种语音模式均成功 | 新型号 ZTKA-IR57，已按 G9N9N 兼容款适配（PR #376），真机验收中 |
 
+## 已知不支持的反例 / 仿制样机
+
+以下样机已通过维护者本地实机探测与底层蓝牙抓包验证，**明确无法完全支持**，保留作为识别仿制件与协议冲突的反例对照：
+
+### 高仿 GY3LE 外壳（`Google Mode:GY3LE` / `2A24=ZTKA-IR57` / `FW 26.5`）
+
+![高仿 GY3LE 电池仓 PCB 丝印（可见 Google Mode:GY3LE 拼写错误与同侧叠印的两个 AAA 1.5V + 标识）](images/gy3le-clone-ztka-ir57-battery-pcb.jpg)
+
+| 维度 | 实测结果（2026-12-08 / build 1125–1126 / macOS 15.8.3 arm64） |
+| --- | --- |
+| **外观与真伪特征** | GY3LE 外壳（右下角带星号键）；电池仓绿板丝印存在明显拼写与排版错误：`Google Mode:GY3LE`（缺字母 `l`）、`Pkwy.Mountain View.CA` 标点异常，以及同侧叠印两枚 `AAA 1.5V +` 极性标识；蓝牙公开地址前缀 `00:4F:08`（非 Google 注册 IEEE OUI） |
+| **BLE / DIS 身份** | 广播名 `Google TV Remote`，`2A29=Google Inc.`，`2A24=ZTKA-IR57`，`2A25=25091QUH1000GO`，`2A26=26.5`，`2A27=PVT`，`2A28=V1.02`，`2A2A=FE 00 experimental`，`2A50=18D1:9451 version=0x0105` |
+| **HID 与按键表现** | 描述符首集合声明为 Keyboard（`0x01:0x06`，默认会被 Karabiner-Elements 独占抢占返回 `-536870203`）；Report ID `2` 仅列 13 个 Usage 却声明 `Logical Maximum = 15`。放行 Karabiner 后，方向 / OK / 返回 / 主页 / YouTube / Netflix 共 9 键走原生 HID 正常；音量+ / 音量- / 静音 / 电源 / 星号共 5 键按下无 BLE 按下码，仅在松手发全零清零包（`01 00 00 00 00 00 00` / `02 00 00`） |
+| **语音（ATVV）表现** | 仅响应标准 6 字节 `GET_CAPS`（`0A 01 00 00 03 03`）并返回非常规 10 字节 `CAPS_RESP`（`0B 01 00 02 03 00 F0 01 00 1A`，16 kHz / `frame_size=240`）；按语音键时遥控器指示灯闪烁，但 `AB5E0004` 仅在松手/点按发 `00 02`（`AUDIO_STOP, reason=0x02`），无 `0x04` / `0x08` 亦无音频包；主动写入 `0C 00`、`0C 00 02`、`0C 03`、`0C 01` 及监听 `18030002` / `FED6` / `FED8` 均无响应 |
+| **结论** | **不支持（反例 / 避坑样机）**：不能单凭 `2A24=ZTKA-IR57` 假定设备等同于 #374（8 kHz G9N9N 外壳兼容款），亦不是 Google 原装 GY3LE 的协议证据 |
+
 ## 仅有 Device Summary（无完整 probe 日志）
 
 | 报告 | 采集时间 / 版本 | 设备身份 | 按键 | 语音 | 结论 |
