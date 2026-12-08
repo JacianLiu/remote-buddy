@@ -1431,10 +1431,12 @@ extension NewRemoteProbeController: CBCentralManagerDelegate, CBPeripheralDelega
         didDisconnectPeripheral peripheral: CBPeripheral,
         error: Error?
     ) {
-        nonisolated(unsafe) let peripheral = peripheral
+        let peripheralID = peripheral.identifier
         let errorDescription = error?.localizedDescription ?? "none"
         Task { @MainActor [weak self] in
-            guard let self, peripheral.identifier == self.connectedPeripheral?.identifier else { return }
+            guard let self,
+                  let peripheral = self.connectedPeripheral,
+                  peripheral.identifier == peripheralID else { return }
             self.voiceMicOpenDelayTask?.cancel()
             self.voiceMicOpenDelayTask = nil
             self.voiceMicOpenFallbackTask?.cancel()
@@ -1444,6 +1446,7 @@ extension NewRemoteProbeController: CBCentralManagerDelegate, CBPeripheralDelega
             if self.shouldMaintainBLEConnection,
                self.step != .selectDevice,
                self.step != .reviewAndExport,
+               let central = self.centralManager,
                central.state == .poweredOn {
                 self.log("BLE auto-reconnect requested")
                 central.connect(peripheral, options: nil)

@@ -6,11 +6,14 @@ import Foundation
 
 extension KeyboardInjector {
     static func weChatComposerFocusPoint(windowFrame: CGRect) -> CGPoint? {
-        guard windowFrame.width >= 320, windowFrame.height >= 400 else { return nil }
+        guard let fallback = AppIntegrationCatalog.definition(for: .weChat).focus.coordinateFallback,
+              windowFrame.width >= CGFloat(fallback.minimumWindowWidth),
+              windowFrame.height >= CGFloat(fallback.minimumWindowHeight) else { return nil }
         // 输入区贴底：按比例定位在全屏时会点到消息列表。
-        let bottomInset = min(windowFrame.height * (1 - weChatComposerVerticalRatio), 100)
+        let bottomInset = min(windowFrame.height * (1 - CGFloat(fallback.verticalRatio)),
+                              CGFloat(fallback.maximumBottomInset))
         return CGPoint(
-            x: windowFrame.minX + windowFrame.width * weChatComposerHorizontalRatio,
+            x: windowFrame.minX + windowFrame.width * CGFloat(fallback.horizontalRatio),
             y: windowFrame.maxY - bottomInset
         )
     }
@@ -23,8 +26,9 @@ extension KeyboardInjector {
         _ windows: [(title: String, frame: CGRect)]
     ) -> CGRect? {
         let eligible = windows.filter { weChatComposerFocusPoint(windowFrame: $0.frame) != nil }
-        // 主窗口标题为「微信 / WeChat」；独立聊天窗口的标题是联系人名，也要能命中。
-        let titled = eligible.filter { $0.title == "微信" || $0.title == "WeChat" }
+        // 主窗口标题优先；独立聊天窗口的标题是联系人名，也要能命中。
+        let preferredTitles = AppIntegrationCatalog.definition(for: .weChat).focus.coordinateFallback?.preferredWindowTitles ?? []
+        let titled = eligible.filter { preferredTitles.contains($0.title) }
         let pool = titled.isEmpty ? eligible : titled
         return pool.map(\.frame).max { $0.width * $0.height < $1.width * $1.height }
     }
@@ -185,8 +189,9 @@ extension KeyboardInjector {
         if subrole == "AXSearchField" || subrole == kAXSecureTextFieldSubrole {
             return false
         }
+        let composerIdentifier = AppIntegrationCatalog.definition(for: .weChat).focus.exactComposerIdentifier ?? ""
         let normalizedIdentifier = (identifier ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if !normalizedIdentifier.isEmpty && normalizedIdentifier != "chat_input_field" {
+        if !normalizedIdentifier.isEmpty && normalizedIdentifier != composerIdentifier {
             return false
         }
         let normalizedSemantic = semanticText.lowercased()
@@ -198,9 +203,7 @@ extension KeyboardInjector {
     }
 
     static func normalizedComposerLabel(_ value: String) -> String {
-        value.precomposedStringWithCompatibilityMapping.lowercased()
-            .replacingOccurrences(of: "’", with: "'")
-            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".…")))
+        AppIntegrationCatalog.normalizedLabel(value)
     }
 
     static func workBuddyComposerControlsMatch(_ labels: [String]) -> Bool {

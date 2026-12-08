@@ -3,77 +3,29 @@ import Combine
 import Foundation
 
 /// Foreground integrations default to enabled (opt-out) and are independent of application-launch button mappings.
-enum ApplicationIntegration: String, CaseIterable, Identifiable {
+enum ApplicationIntegration: String, CaseIterable, Identifiable, Sendable {
     case weChat, antigravity, chatGPT, claude, deepSeek, workBuddy
 
     var id: String { rawValue }
-    var bundleIdentifier: String {
-        switch self {
-        case .chatGPT: return "com.openai.codex"
-        case .antigravity: return "com.google.antigravity"
-        case .weChat: return "com.tencent.xinWeChat"
-        case .claude: return "com.anthropic.claudefordesktop"
-        case .deepSeek: return "com.deepseek.dsh"
-        case .workBuddy: return "com.tencent.workbuddy.mac"
-        }
-    }
-    var title: String {
-        switch self {
-        case .chatGPT: return "ChatGPT"
-        case .antigravity: return "Antigravity"
-        case .weChat: return "WeChat"
-        case .claude: return "Claude"
-        case .deepSeek: return "DeepSeek Harness"
-        case .workBuddy: return "WorkBuddy"
-        }
-    }
-    var detailKey: String {
-        switch self {
-        case .weChat: return "application_integration.weChat.detail"
-        case .antigravity: return "application_integration.antigravity.detail"
-        case .chatGPT: return "application_integration.chatGPT.detail"
-        case .claude: return "application_integration.claude.detail"
-        case .deepSeek: return "application_integration.deepSeek.detail"
-        case .workBuddy: return "application_integration.workBuddy.detail"
-        }
-    }
+
+    /// All metadata lives in the catalog; the case is only a stable persisted identifier.
+    private var definition: AppIntegrationDefinition { AppIntegrationCatalog.definition(for: self) }
+
+    var bundleIdentifier: String { definition.bundleIdentifier }
+    var title: String { definition.title }
+    var detailKey: String { definition.detailKey }
 
     func displayName(using localize: (String) -> String) -> String {
-        self == .weChat ? localize("application.wechat") : title
+        definition.displayName(using: localize)
     }
 
     @MainActor
     func displayName(using localization: LocalizationStore) -> String {
-        displayName { localization.text($0) }
-    }
-
-    /// Groups non-English display names separately before English names, then sorts alphabetically.
-    static func sortedForDisplay(using localize: (String) -> String) -> [Self] {
-        allCases.sorted { lhs, rhs in
-            let lhsName = lhs.displayName(using: localize)
-            let rhsName = rhs.displayName(using: localize)
-            let lhsEnglish = lhsName.allSatisfy(\.isASCII)
-            let rhsEnglish = rhsName.allSatisfy(\.isASCII)
-            if lhsEnglish != rhsEnglish {
-                return !lhsEnglish
-            }
-            let comparison = lhsName.localizedCaseInsensitiveCompare(rhsName)
-            if comparison != .orderedSame {
-                return comparison == .orderedAscending
-            }
-            return lhs.rawValue < rhs.rawValue
-        }
-    }
-
-    @MainActor
-    static func sortedForDisplay(using localization: LocalizationStore) -> [Self] {
-        sortedForDisplay { localization.text($0) }
+        definition.displayName(using: localization)
     }
 
     static func matching(_ bundleIdentifier: String?) -> Self? {
-        // Both current unified desktop and standalone ChatGPT installations are supported.
-        if bundleIdentifier == "com.openai.chat" { return .chatGPT }
-        return allCases.first { $0.bundleIdentifier == bundleIdentifier }
+        AppIntegrationCatalog.matching(bundleIdentifier)
     }
 }
 

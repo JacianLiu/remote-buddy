@@ -716,11 +716,6 @@ extension KeyboardInjector {
         return false
     }
 
-    static func isAntigravityMessageInput(_ candidate: AccessibilityTextCandidate) -> Bool {
-        [candidate.title, candidate.description, candidate.help, candidate.placeholder]
-            .contains { $0.lowercased() == "message input" }
-    }
-
     static func integratedPreservationSnapshot(bundleIdentifier: String?, secureInputEnabled: Bool = false, read: (String) -> Any?,
                                                valueIsSettable: () -> Bool) -> VoiceInputDestinationSnapshot {
         let role = read(kAXRoleAttribute) as? String ?? ""
@@ -748,36 +743,28 @@ extension KeyboardInjector {
 
     /// Labels observed in the applications' user-visible accessibility trees.
     /// Only these explicit composers may use the hit-tested click fallback.
+    /// The evidence itself is declared in each app's `ComposerFocusProfile`.
     static func isVerifiedIntegratedComposer(_ candidate: AccessibilityTextCandidate,
                                             integration: ApplicationIntegration) -> Bool {
+        let profile = AppIntegrationCatalog.definition(for: integration).focus
+        let rawLabels = [candidate.title, candidate.description, candidate.help, candidate.placeholder]
+            .map { $0.lowercased() }
+        if !profile.verifiedExactRawLabels.isEmpty,
+           rawLabels.contains(where: profile.verifiedExactRawLabels.contains) { return true }
+        if !profile.verifiedExactIdentifiers.isEmpty,
+           profile.verifiedExactIdentifiers.contains(candidate.identifier.lowercased()) { return true }
         let labels = [candidate.title, candidate.description, candidate.help, candidate.placeholder]
             .map(normalizedComposerLabel)
-        switch integration {
-        case .antigravity: return isAntigravityMessageInput(candidate)
-        case .claude:
-            let identifiers = ["chat-input", "prompt-textarea", "prompt-editor"]
-            let prompts = ["write your prompt to claude", "write your reply to claude", "write your draft", "write your message",
-                           "向 claude 发送消息", "回复 claude", "给 claude 发消息", "输入消息", "输入提示词"]
-            // Code 标签页输入框的 AXTitle / AXDescription 恒为 "Prompt"（placeholder 为空），
-            // 或使用独立的 placeholder 文案；仅在 AXTextArea 上放行以免误命中单行输入框。
-            let codeComposerHints = ["describe a task or ask a question",
-                                     "reply at any time, even when claude is working",
-                                     "type / for commands",
-                                     "type / for skills"]
-            return identifiers.contains(candidate.identifier.lowercased())
-                || labels.contains(where: prompts.contains)
-                || (candidate.role == "AXTextArea" && (
-                    labels.contains("prompt")
-                    || labels.contains { label in codeComposerHints.contains(where: label.hasPrefix) }
-                ))
-        case .deepSeek:
-            return candidate.role == "AXTextArea" && labels.contains {
-                $0.hasPrefix("message or run a task")
-            }
-        case .workBuddy:
-            return candidate.role == "AXTextArea" && candidate.hasWorkBuddyComposerControls
-        case .weChat, .chatGPT: return false
-        }
+        if !profile.verifiedNormalizedLabels.isEmpty,
+           labels.contains(where: profile.verifiedNormalizedLabels.contains) { return true }
+        guard candidate.role == "AXTextArea" else { return false }
+        if !profile.verifiedTextAreaLabels.isEmpty,
+           labels.contains(where: profile.verifiedTextAreaLabels.contains) { return true }
+        if profile.verifiedTextAreaLabelPrefixes.contains(where: { prefix in
+            labels.contains { $0.hasPrefix(prefix) }
+        }) { return true }
+        if case .workBuddyComposer = profile.verifiedControl, candidate.hasWorkBuddyComposerControls { return true }
+        return false
     }
 
     static func integratedComposerScore(_ candidate: AccessibilityTextCandidate,
@@ -791,32 +778,17 @@ extension KeyboardInjector {
         // Ancestor/window titles are not evidence that a field is a composer.
         let ownText = [candidate.identifier, candidate.title, candidate.description,
                        candidate.help, candidate.placeholder].joined(separator: " ").lowercased()
-        let excluded = ["search", "find", "filter", "password", "passcode", "secret", "api key",
-                        "token", "rename", "title", "terminal", "console", "monaco", "code editor",
-                        "搜索", "查找", "筛选", "密码", "密钥", "令牌", "重命名", "标题", "终端", "代码编辑器"]
         guard !containsSensitiveAccessibilityTerms(ownText),
-              !excluded.contains(where: ownText.contains),
+              !AppIntegrationCatalog.isExcludedComposerText(ownText),
               !["monaco", "code editor", "terminal content area"].contains(where: candidate.context.lowercased().contains)
         else { return nil }
-        let common = ["composer", "prompt-editor", "prompt_editor", "chat-input", "chat_input",
-                      "message-input", "message_input", "message input", "prompt input", "chat input",
-                      "输入消息", "消息输入", "发送消息"]
-        let specific: [String]
-        switch integration {
-        case .chatGPT: specific = ["do anything", "work with chatgpt", "message chatgpt", "ask anything", "ask chatgpt", "询问任何问题", "询问 chatgpt"]
-        case .antigravity: specific = ["ask anything", "ask agent", "message agent", "agent input", "向 agent 提问"]
-        case .weChat: specific = ["message", "输入", "编辑消息"]
-        case .claude, .deepSeek, .workBuddy: specific = []
-        }
-        // Verified in the live WeChat accessibility tree. Avoid its unlabeled
-        // search field and message list even if they move or resize.
-        if integration == .weChat {
-            return candidate.identifier == "chat_input_field" ? 400 : nil
-        }
-        // Verified Antigravity's current conversation composer is labeled Message input.
+        let profile = AppIntegrationCatalog.definition(for: integration).focus
+        if let exact = profile.exactComposerIdentifier, candidate.identifier == exact { return 400 }
         if isVerifiedIntegratedComposer(candidate, integration: integration) { return 400 }
-        if integration == .claude || integration == .deepSeek || integration == .workBuddy { return nil }
-        if (common + specific).contains(where: ownText.contains) {
+        if profile.verifiedOnly { return nil }
+        if AppIntegrationCatalog.containsHint(
+            AppIntegrationCatalog.commonComposerHints + profile.specificHints, in: ownText
+        ) {
             return 200 + (candidate.role == "AXTextArea" ? 20 : 0)
         }
         return nil

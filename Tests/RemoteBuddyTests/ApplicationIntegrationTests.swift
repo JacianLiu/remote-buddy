@@ -1167,10 +1167,10 @@ struct ApplicationIntegrationTests {
                 }
             }
             localization.select(.simplifiedChinese)
-            #expect(ApplicationIntegration.sortedForDisplay(using: localization) ==
+            #expect(AppIntegrationCatalog.sortedDefinitions(using: localization).map(\.integration) ==
                 [.weChat, .antigravity, .chatGPT, .claude, .deepSeek, .workBuddy])
             localization.select(.english)
-            #expect(ApplicationIntegration.sortedForDisplay(using: localization) ==
+            #expect(AppIntegrationCatalog.sortedDefinitions(using: localization).map(\.integration) ==
                 [.antigravity, .chatGPT, .claude, .deepSeek, .weChat, .workBuddy])
         }
     }

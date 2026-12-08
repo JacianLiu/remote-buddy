@@ -44,11 +44,12 @@ extension SettingsView {
                     }
                     .disabled(settings.enabledApplicationIntegrations.isEmpty)
                 }
-                ForEach(ApplicationIntegration.sortedForDisplay(using: localization)) { application in
+                ForEach(AppIntegrationCatalog.sortedDefinitions(using: localization), id: \.id) { definition in
+                    let application = definition.integration
                     GlassPanel {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
-                                let name = application.displayName(using: localization)
+                                let name = definition.displayName(using: localization)
                                 Text(name).font(.headline)
                                 Spacer()
                                 Toggle(name, isOn: Binding(
@@ -59,7 +60,7 @@ extension SettingsView {
                                 .labelsHidden()
                                 .accessibilityLabel(name)
                             }
-                            Text(localization.text(application.detailKey))
+                            Text(localization.text(definition.detailKey))
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
