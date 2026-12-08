@@ -72,22 +72,36 @@ struct AccessibilityFrameScoringTests {
     }
 
     @Test func weChatFocusPointRequiresMinimumWindowDimensions() {
-        // Window too small -> nil
-        #expect(KeyboardInjector.weChatComposerFocusPoint(windowFrame: CGRect(x: 0, y: 0, width: 699, height: 500)) == nil)
-        #expect(KeyboardInjector.weChatComposerFocusPoint(windowFrame: CGRect(x: 0, y: 0, width: 700, height: 499)) == nil)
+        // Window too small -> nil (minimum 320x400 to allow compact standalone chat windows)
+        #expect(KeyboardInjector.weChatComposerFocusPoint(windowFrame: CGRect(x: 0, y: 0, width: 319, height: 400)) == nil)
+        #expect(KeyboardInjector.weChatComposerFocusPoint(windowFrame: CGRect(x: 0, y: 0, width: 320, height: 399)) == nil)
 
-        // Valid window dimensions -> calculated point based on ratios
+        // Compact standalone chat window -> proportional bottom inset (75px from bottom)
+        let compact = CGRect(x: 0, y: 0, width: 424, height: 500)
+        let compactPoint = KeyboardInjector.weChatComposerFocusPoint(windowFrame: compact)
+        #expect(compactPoint != nil)
+        #expect(compactPoint?.x == 424 * 0.68)
+        #expect(abs((compactPoint?.y ?? 0) - 425) < 0.001)
+
+        // Standard window -> bottom inset capped at 100px
         let frame = CGRect(x: 100, y: 200, width: 1000, height: 800)
         let point = KeyboardInjector.weChatComposerFocusPoint(windowFrame: frame)
         #expect(point != nil)
         #expect(point?.x == 100 + 1000 * 0.68)
-        #expect(point?.y == 200 + 800 * 0.85)
+        #expect(point?.y == frame.maxY - 100)
+
+        // Tall / fullscreen window -> bottom inset still capped at 100px
+        let tall = CGRect(x: 0, y: 0, width: 2560, height: 1440)
+        let tallPoint = KeyboardInjector.weChatComposerFocusPoint(windowFrame: tall)
+        #expect(tallPoint != nil)
+        #expect(tallPoint?.x == 2560 * 0.68)
+        #expect(tallPoint?.y == tall.maxY - 100)
     }
 
     @Test func weChatWindowFrameSelectionFiltersAndPrefersLargestWindow() {
         let windows: [(title: String, frame: CGRect)] = [
             ("Finder", CGRect(x: 0, y: 0, width: 1200, height: 800)),
-            ("微信", CGRect(x: 0, y: 0, width: 500, height: 400)), // Too small
+            ("微信", CGRect(x: 0, y: 0, width: 300, height: 400)), // Too small
             ("微信", CGRect(x: 0, y: 0, width: 800, height: 600)),
             ("微信", CGRect(x: 0, y: 0, width: 1000, height: 800)), // Largest valid
             ("Other", CGRect(x: 0, y: 0, width: 2000, height: 1000))
@@ -100,6 +114,20 @@ struct AccessibilityFrameScoringTests {
             ("WeChat", CGRect(x: 50, y: 50, width: 900, height: 700))
         ]
         #expect(KeyboardInjector.weChatComposerWindowFrame(englishWindows) == CGRect(x: 50, y: 50, width: 900, height: 700))
+
+        // Standalone chat window titled with contact name is selected when no main window exists
+        let standaloneWindows: [(title: String, frame: CGRect)] = [
+            ("Alice", CGRect(x: 50, y: 50, width: 424, height: 500))
+        ]
+        #expect(KeyboardInjector.weChatComposerWindowFrame(standaloneWindows) == CGRect(x: 50, y: 50, width: 424, height: 500))
+
+        // Focused standalone window takes precedence over a larger background main window
+        let focusedStandalone = CGRect(x: 50, y: 50, width: 424, height: 500)
+        let mixedWindows: [(title: String, frame: CGRect)] = [
+            ("微信", CGRect(x: 0, y: 0, width: 1200, height: 900)),
+            ("Alice", focusedStandalone)
+        ]
+        #expect(KeyboardInjector.weChatComposerWindowFrame(focusedWindowFrame: focusedStandalone, windows: mixedWindows) == focusedStandalone)
     }
 
     @Test func weChatComposerFallbackIsRestrictedToWeChatBundleID() {

@@ -418,7 +418,25 @@ extension KeyboardInjector {
                         requiresApplicationFocusedElement: true) })
             }
         )
-        guard focusOutcome.resolved, canContinue() else { return .unavailable }
+        guard focusOutcome.resolved, canContinue() else {
+            // 微信自绘界面拿不到 AX 候选，回退到窗口坐标点击。
+            if integration == .weChat,
+               !clickAttempted,
+               candidates.allSatisfy({ integratedComposerScore($0.snapshot, integration: integration, windowFrame: frame) == nil }),
+               targetIsCurrent(),
+               !preserveInput() {
+                clickAttempted = true
+                if focusWeChatComposer(
+                    processIdentifier: processIdentifier,
+                    preferredWindowFrame: frame,
+                    canContinue: targetIsCurrent
+                ) {
+                    AppLogger.shared.write("APP INTEGRATION wechat fallback=window_click result=focused")
+                    return .focused
+                }
+            }
+            return .unavailable
+        }
         if let preservedElement {
             guard let current = axElement(app, attribute: kAXFocusedUIElementAttribute),
                   CFEqual(current, preservedElement) else { return .unavailable }
@@ -673,6 +691,15 @@ extension KeyboardInjector {
             parent: { axElement($0, attribute: kAXParentAttribute) })
     }
 
+    static func accessibilityHitTestMatchesProcess(_ processIdentifier: pid_t, point: CGPoint) -> Bool {
+        guard !AXSelfTargetPolicy.isOwnProcess(processIdentifier) else { return false }
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success,
+              let hit else { return false }
+        var hitPID: pid_t = 0
+        return AXUIElementGetPid(hit, &hitPID) == .success && hitPID == processIdentifier
+    }
+
     /// Hit testing must start at the system-wide element so overlapping windows
     /// from any application are considered. Only the target or a descendant is safe.
     static func accessibilityAncestorChainContains<Element>(hit: Element?, target: Element,
@@ -731,7 +758,18 @@ extension KeyboardInjector {
             let identifiers = ["chat-input", "prompt-textarea", "prompt-editor"]
             let prompts = ["write your prompt to claude", "write your reply to claude", "write your draft", "write your message",
                            "向 claude 发送消息", "回复 claude", "给 claude 发消息", "输入消息", "输入提示词"]
-            return identifiers.contains(candidate.identifier.lowercased()) || labels.contains(where: prompts.contains)
+            // Code 标签页输入框的 AXTitle / AXDescription 恒为 "Prompt"（placeholder 为空），
+            // 或使用独立的 placeholder 文案；仅在 AXTextArea 上放行以免误命中单行输入框。
+            let codeComposerHints = ["describe a task or ask a question",
+                                     "reply at any time, even when claude is working",
+                                     "type / for commands",
+                                     "type / for skills"]
+            return identifiers.contains(candidate.identifier.lowercased())
+                || labels.contains(where: prompts.contains)
+                || (candidate.role == "AXTextArea" && (
+                    labels.contains("prompt")
+                    || labels.contains { label in codeComposerHints.contains(where: label.hasPrefix) }
+                ))
         case .deepSeek:
             return candidate.role == "AXTextArea" && labels.contains {
                 $0.hasPrefix("message or run a task")

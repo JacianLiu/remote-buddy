@@ -161,6 +161,8 @@ Remote Buddy 接收遥控器音频，解码后送入虚拟麦克风并将语音�
 
 [@killlller](https://github.com/killlller) · [@qist123](https://github.com/qist123) · [@jialun05](https://github.com/jialun05) · [@zhedian](https://github.com/zhedian) · [@jerry9692](https://github.com/jerry9692) · [@GD2021](https://github.com/GD2021)
 
+[@SiAgentBuild](https://github.com/SiAgentBuild)
+
 名单按创建 issue / Pull Request 的记录整理，如有遗漏或希望调整署名方式，欢迎在 issue 中告知。
 
 ## Star History

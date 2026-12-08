@@ -6,10 +6,12 @@ import Foundation
 
 extension KeyboardInjector {
     static func weChatComposerFocusPoint(windowFrame: CGRect) -> CGPoint? {
-        guard windowFrame.width >= 700, windowFrame.height >= 500 else { return nil }
+        guard windowFrame.width >= 320, windowFrame.height >= 400 else { return nil }
+        // 输入区贴底：按比例定位在全屏时会点到消息列表。
+        let bottomInset = min(windowFrame.height * (1 - weChatComposerVerticalRatio), 100)
         return CGPoint(
             x: windowFrame.minX + windowFrame.width * weChatComposerHorizontalRatio,
-            y: windowFrame.minY + windowFrame.height * weChatComposerVerticalRatio
+            y: windowFrame.maxY - bottomInset
         )
     }
 
@@ -20,76 +22,96 @@ extension KeyboardInjector {
     static func weChatComposerWindowFrame(
         _ windows: [(title: String, frame: CGRect)]
     ) -> CGRect? {
-        windows
-            .filter {
-                ($0.title == "微信" || $0.title == "WeChat") &&
-                    weChatComposerFocusPoint(windowFrame: $0.frame) != nil
-            }
-            .map(\.frame)
-            .max { $0.width * $0.height < $1.width * $1.height }
+        let eligible = windows.filter { weChatComposerFocusPoint(windowFrame: $0.frame) != nil }
+        // 主窗口标题为「微信 / WeChat」；独立聊天窗口的标题是联系人名，也要能命中。
+        let titled = eligible.filter { $0.title == "微信" || $0.title == "WeChat" }
+        let pool = titled.isEmpty ? eligible : titled
+        return pool.map(\.frame).max { $0.width * $0.height < $1.width * $1.height }
     }
 
-    static func focusWeChatComposer(processIdentifier: pid_t) -> Bool {
+    static func weChatComposerWindowFrame(
+        focusedWindowFrame: CGRect?,
+        windows: [(title: String, frame: CGRect)]
+    ) -> CGRect? {
+        if let focusedWindowFrame, weChatComposerFocusPoint(windowFrame: focusedWindowFrame) != nil {
+            return focusedWindowFrame
+        }
+        return weChatComposerWindowFrame(windows)
+    }
+
+    static func confirmWeChatComposerAfterClick(
+        hasReadableFocusedElement: Bool,
+        isComposerFocused: Bool,
+        canContinue: Bool
+    ) -> Bool {
+        guard canContinue else { return false }
+        if hasReadableFocusedElement {
+            return isComposerFocused
+        }
+        // 自绘界面读不到 AX 焦点，点击后按已聚焦处理。
+        AppLogger.shared.write("APP INTEGRATION wechat confirm=skipped_ax_unreadable")
+        return true
+    }
+
+    private static func isEligibleWeChatWindow(_ window: AXUIElement) -> Bool {
+        axString(window, attribute: kAXSubroleAttribute) != "AXDialog" &&
+            axString(window, attribute: kAXSubroleAttribute) != "AXSystemDialog" &&
+            axBool(window, attribute: "AXModal") != true &&
+            axElements(window, attribute: "AXSheets").isEmpty
+    }
+
+    static func focusWeChatComposer(
+        processIdentifier: pid_t,
+        preferredWindowFrame: CGRect? = nil,
+        canContinue: @escaping () -> Bool = { true }
+    ) -> Bool {
         guard !AXSelfTargetPolicy.isOwnProcess(processIdentifier) else { return false }
         let applicationElement = AXUIElementCreateApplication(processIdentifier)
+        let effectiveCanContinue = {
+            canContinue() &&
+                applicationIsFrontmost(processIdentifier) &&
+                isAccessibilityTrusted &&
+                !SecureInputMonitor.isEnabled() &&
+                !VoiceInputDestinationSnapshot.system().isSensitiveDestination
+        }
         return focusWeChatComposerFlow(
             isAlreadyFocused: {
                 isWeChatComposerFocused(applicationElement: applicationElement)
             },
             performWindowClick: {
-                guard let frame = weChatComposerWindowFrame(
-                    applicationWindows(applicationElement).compactMap { window in
-                        guard let frame = axFrame(window) else { return nil }
-                        return (
-                            title: axString(window, attribute: kAXTitleAttribute),
-                            frame: frame
-                        )
-                    }
-                ),
-                      let point = weChatComposerFocusPoint(windowFrame: frame),
-                      let source = CGEventSource(stateID: .hidSystemState),
-                      let down = CGEvent(
-                          mouseEventSource: source,
-                          mouseType: .leftMouseDown,
-                          mouseCursorPosition: point,
-                          mouseButton: .left
-                      ),
-                      let up = CGEvent(
-                          mouseEventSource: source,
-                          mouseType: .leftMouseUp,
-                          mouseCursorPosition: point,
-                          mouseButton: .left
-                      )
-                else { return false }
-                let previousPointerLocation = CGEvent(source: nil)?.location
-                down.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
-                up.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
-                down.post(tap: .cghidEventTap)
-                up.post(tap: .cghidEventTap)
-                if let previousPointerLocation,
-                   let restore = CGEvent(
-                       mouseEventSource: source,
-                       mouseType: .mouseMoved,
-                       mouseCursorPosition: previousPointerLocation,
-                       mouseButton: .left
-                   ) {
-                    restore.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
-                    restore.post(tap: .cghidEventTap)
+                guard effectiveCanContinue() else { return false }
+                let focusedWindow = axElement(applicationElement, attribute: kAXFocusedWindowAttribute)
+                if let focusedWindow, !isEligibleWeChatWindow(focusedWindow) {
+                    return false
                 }
-                return true
+                let focusedWindowFrame = preferredWindowFrame ?? focusedWindow.flatMap { axFrame($0) }
+                let windows = applicationWindows(applicationElement).compactMap { window -> (title: String, frame: CGRect)? in
+                    guard isEligibleWeChatWindow(window), let frame = axFrame(window) else { return nil }
+                    return (title: axString(window, attribute: kAXTitleAttribute), frame: frame)
+                }
+                guard let frame = weChatComposerWindowFrame(focusedWindowFrame: focusedWindowFrame, windows: windows),
+                      let point = weChatComposerFocusPoint(windowFrame: frame),
+                      accessibilityHitTestMatchesProcess(processIdentifier, point: point),
+                      effectiveCanContinue()
+                else { return false }
+                return postAccessibilityFocusClick(point)
             },
             pauseAfterClick: { usleep(30_000) },
             confirmFocused: {
-                isWeChatComposerFocused(applicationElement: applicationElement)
+                let hasReadableFocusedElement = axElement(applicationElement, attribute: kAXFocusedUIElementAttribute) != nil
+                let isComposerFocused = hasReadableFocusedElement ? isWeChatComposerFocused(applicationElement: applicationElement) : false
+                return confirmWeChatComposerAfterClick(
+                    hasReadableFocusedElement: hasReadableFocusedElement,
+                    isComposerFocused: isComposerFocused,
+                    canContinue: effectiveCanContinue()
+                )
             },
             moveCaretToEnd: {
                 if let focusedElement = axElement(applicationElement, attribute: kAXFocusedUIElementAttribute) {
                     _ = moveAccessibilityCaretToEnd(
                         of: focusedElement,
                         canContinue: {
-                            applicationIsFrontmost(processIdentifier) &&
-                                isAccessibilityTrusted &&
-                                !SecureInputMonitor.isEnabled() &&
+                            effectiveCanContinue() &&
                                 isWeChatComposerFocused(applicationElement: applicationElement)
                         }
                     )

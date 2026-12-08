@@ -473,10 +473,11 @@ struct ApplicationIntegrationTests {
     }
 
     private let window = CGRect(x: 0, y: 0, width: 1000, height: 800)
-    private func candidate(_ label: String = "", role: String = "AXTextArea", identifier: String = "", context: String = "",
+    private func candidate(_ label: String = "", role: String = "AXTextArea", identifier: String = "",
+                           title: String = "", description: String = "", context: String = "",
                            protected: Bool = false, enabled: Bool = true, workBuddyControls: Bool = false,
                            frame: CGRect = CGRect(x: 350, y: 620, width: 600, height: 140)) -> KeyboardInjector.AccessibilityTextCandidate {
-        .init(role: role, protectedContent: protected, identifier: identifier, title: "", description: "",
+        .init(role: role, protectedContent: protected, identifier: identifier, title: title, description: description,
               help: "", placeholder: label, context: context, frame: frame, enabled: enabled,
               hasWorkBuddyComposerControls: workBuddyControls)
     }
@@ -983,6 +984,30 @@ struct ApplicationIntegrationTests {
             controlLabels: { _ in ["Send", "More actions", "Voice input"] }))
     }
 
+    @Test func claudeCodeComposerRequiresTextAreaForBarePromptAndCodeHints() {
+        let titledPrompt = candidate(title: "Prompt")
+        let describedPrompt = candidate(description: "Prompt")
+        #expect(KeyboardInjector.isVerifiedIntegratedComposer(titledPrompt, integration: .claude))
+        #expect(KeyboardInjector.integratedComposerScore(titledPrompt, integration: .claude, windowFrame: window) == 400)
+        #expect(KeyboardInjector.isVerifiedIntegratedComposer(describedPrompt, integration: .claude))
+        #expect(KeyboardInjector.integratedComposerScore(describedPrompt, integration: .claude, windowFrame: window) == 400)
+
+        for hint in ["Describe a task or ask a question",
+                     "Reply at any time, even when Claude is working",
+                     "Type / for commands",
+                     "Type / for skills"] {
+            let composer = candidate(hint)
+            #expect(KeyboardInjector.isVerifiedIntegratedComposer(composer, integration: .claude))
+            #expect(KeyboardInjector.integratedComposerScore(composer, integration: .claude, windowFrame: window) == 400)
+            let singleLine = candidate(hint, role: "AXTextField")
+            #expect(!KeyboardInjector.isVerifiedIntegratedComposer(singleLine, integration: .claude))
+        }
+
+        let singleLinePrompt = candidate(role: "AXTextField", title: "Prompt")
+        #expect(!KeyboardInjector.isVerifiedIntegratedComposer(singleLinePrompt, integration: .claude))
+        #expect(KeyboardInjector.integratedComposerScore(singleLinePrompt, integration: .claude, windowFrame: window) == nil)
+    }
+
     @Test func integratedAppsCanFocusTheirComposerWithEitherSendOrStopControls() {
         let fields: [(ApplicationIntegration, KeyboardInjector.AccessibilityTextCandidate)] = [
             (.chatGPT, candidate("Ask anything")), (.antigravity, candidate("Message input")),
@@ -1482,6 +1507,28 @@ struct ApplicationIntegrationTests {
             identifier: "search_bar",
             semanticText: "search_bar",
             isFocused: true
+        ))
+
+        // Post-click confirmation only falls back when AX exposes no focused element at all.
+        #expect(KeyboardInjector.confirmWeChatComposerAfterClick(
+            hasReadableFocusedElement: true,
+            isComposerFocused: true,
+            canContinue: true
+        ))
+        #expect(!KeyboardInjector.confirmWeChatComposerAfterClick(
+            hasReadableFocusedElement: true,
+            isComposerFocused: false,
+            canContinue: true
+        ))
+        #expect(KeyboardInjector.confirmWeChatComposerAfterClick(
+            hasReadableFocusedElement: false,
+            isComposerFocused: false,
+            canContinue: true
+        ))
+        #expect(!KeyboardInjector.confirmWeChatComposerAfterClick(
+            hasReadableFocusedElement: false,
+            isComposerFocused: false,
+            canContinue: false
         ))
     }
 
