@@ -759,7 +759,7 @@ struct VoiceInputActivationTests {
     @Test func verifyingIntegrationClearsActiveAndPendingTemporaryVoiceShortcuts() throws {
         let (model, _) = makeModel()
         let settings = model.settings
-        settings.temporaryVoiceKeyMode = .leftCommand
+        settings.voiceShortcutState = .secondary(.leftCommand)
         var applied: Bool?
         model.toggleTemporaryVoiceShortcut(.rightOption) { applied = $0 }
         #expect(model.pendingTemporaryVoiceShortcut != nil)
@@ -769,10 +769,11 @@ struct VoiceInputActivationTests {
             tool: .weixin, controlSource: .xiaomiRemote, selectedShortcut: .suggestedShortcut
         ))
         settings.beginOnboardingVoiceTrial(plan)
+        #expect(settings.voiceShortcutState == .primary)
         settings.setOnboardingStep(.voiceTest)
         model.verifyOnboardingVoiceBinding()
 
-        #expect(settings.temporaryVoiceKeyMode == nil)
+        #expect(settings.voiceShortcutState == .primary)
         #expect(model.pendingTemporaryVoiceShortcut == nil)
         #expect(applied == false)
         #expect(settings.voiceKeyMode == .suggestedShortcut)
@@ -798,6 +799,160 @@ struct VoiceInputActivationTests {
         #expect(applied == [false, false, true])
         #expect(refreshes == 1)
         #expect(model.settings.effectiveVoiceKeyMode == .rightOption)
+    }
+
+    @Test func voiceShortcutStateSwitchesAcrossMultipleSecondaryButtonsAndBackToPrimary() throws {
+        let primary = VoiceKeyMode.suggestedShortcut
+        let shortcutA = VoiceKeyMode.shortcut(CustomKeyboardShortcut(keyCode: 8, modifierFlags: [.control, .shift], keyLabel: "C"))
+        let shortcutB = VoiceKeyMode.shortcut(CustomKeyboardShortcut(keyCode: 17, modifierFlags: [.control, .shift], keyLabel: "T"))
+
+        // Pure state transitions: primary <-> secondary(A) <-> secondary(B)
+        #expect(VoiceShortcutState.primary.toggling(to: shortcutA, primary: primary) == .secondary(shortcutA))
+        #expect(VoiceShortcutState.secondary(shortcutA).toggling(to: shortcutB, primary: primary) == .secondary(shortcutB))
+        #expect(VoiceShortcutState.secondary(shortcutB).toggling(to: shortcutA, primary: primary) == .secondary(shortcutA))
+        #expect(VoiceShortcutState.secondary(shortcutA).toggling(to: shortcutA, primary: primary) == .primary)
+        #expect(VoiceShortcutState.primary.toggling(to: primary, primary: primary) == .primary)
+        #expect(VoiceShortcutState.secondary(shortcutB).toggling(to: primary, primary: primary) == .primary)
+
+        let (model, _) = makeModel()
+        let settings = model.settings
+        settings.voiceKeyMode = primary
+        settings.hideAllActionFeedback = true
+        model.started = true
+        defer { model.started = false }
+
+        let actionA = ConfiguredButtonAction(
+            action: .toggleTemporaryVoiceShortcut,
+            shortcut: CustomKeyboardShortcut(keyCode: 8, modifierFlags: [.control, .shift], keyLabel: "C")
+        )
+        let actionB = ConfiguredButtonAction(
+            action: .toggleTemporaryVoiceShortcut,
+            shortcut: CustomKeyboardShortcut(keyCode: 17, modifierFlags: [.control, .shift], keyLabel: "T")
+        )
+
+        #expect(settings.voiceShortcutState == .primary)
+        #expect(model.performExternalConfiguredAction(actionA))
+        #expect(settings.voiceShortcutState == .secondary(shortcutA))
+        #expect(settings.effectiveVoiceKeyMode == shortcutA)
+
+        // Pressing a second button mapped to a different shortcut keeps secondary state and replaces the shortcut.
+        #expect(model.performExternalConfiguredAction(actionB))
+        #expect(settings.voiceShortcutState == .secondary(shortcutB))
+        #expect(settings.effectiveVoiceKeyMode == shortcutB)
+
+        // Pressing the currently active secondary button toggles back to primary.
+        #expect(model.performExternalConfiguredAction(actionB))
+        #expect(settings.voiceShortcutState == .primary)
+        #expect(settings.effectiveVoiceKeyMode == primary)
+
+        // Pressing a button whose shortcut matches primary is a no-op from primary and resets from secondary.
+        var primaryFromPrimaryApplied: Bool?
+        model.toggleTemporaryVoiceShortcut(primary) { primaryFromPrimaryApplied = $0 }
+        #expect(primaryFromPrimaryApplied == false)
+        #expect(settings.voiceShortcutState == .primary)
+        #expect(settings.effectiveVoiceKeyMode == primary)
+
+        #expect(model.performExternalConfiguredAction(actionB))
+        #expect(settings.voiceShortcutState == .secondary(shortcutB))
+        var primaryFromSecondaryApplied: Bool?
+        model.toggleTemporaryVoiceShortcut(primary) { primaryFromSecondaryApplied = $0 }
+        #expect(primaryFromSecondaryApplied == true)
+        #expect(settings.voiceShortcutState == .primary)
+        #expect(settings.effectiveVoiceKeyMode == primary)
+
+        // Queued toggles during streaming supersede earlier pending switches and apply the latest target on release.
+        var applied: [String] = []
+        model.isStreaming = true
+        model.toggleTemporaryVoiceShortcut(shortcutA) { applied.append("A:\($0)") }
+        model.toggleTemporaryVoiceShortcut(shortcutB) { applied.append("B:\($0)") }
+        #expect(applied == ["A:false"])
+        model.endVoiceSessionIfNeeded(flushAudio: false, applyPendingMappings: {})
+        #expect(applied == ["A:false", "B:true"])
+        #expect(settings.voiceShortcutState == .secondary(shortcutB))
+        #expect(settings.effectiveVoiceKeyMode == shortcutB)
+    }
+
+    @Test func onboardingLifecycleAlwaysResetsVoiceShortcutToPrimary() throws {
+        let shortcutA = VoiceKeyMode.rightOption
+        let shortcutB = VoiceKeyMode.leftCommand
+
+        // 1. Entering device or integration setup resets secondary to primary.
+        let (model, _) = makeModel()
+        let settings = model.settings
+        settings.voiceKeyMode = .suggestedShortcut
+        settings.onboardingCompletedVersion = AppSettings.currentOnboardingVersion
+        settings.onboardingStep = .complete
+
+        settings.voiceShortcutState = .secondary(shortcutA)
+        SettingsPageBehavior.beginDeviceSetup(settings: settings)
+        #expect(settings.voiceShortcutState == .primary)
+
+        // 2. Dismissing onboarding also clears secondary state and cancels any pending toggle.
+        model.started = true
+        model.isStreaming = true
+        settings.voiceShortcutState = .secondary(shortcutA)
+        var pendingApplied: [Bool] = []
+        model.toggleTemporaryVoiceShortcut(shortcutB) { pendingApplied.append($0) }
+        #expect(model.pendingTemporaryVoiceShortcut != nil)
+        model.dismissOnboardingSetup()
+        #expect(settings.voiceShortcutState == .primary)
+        #expect(model.pendingTemporaryVoiceShortcut == nil)
+        #expect(pendingApplied == [false])
+
+        // 3. Entering integration setup and completing onboarding both reset to primary.
+        settings.voiceShortcutState = .secondary(shortcutB)
+        SettingsPageBehavior.beginIntegrationSetup(tool: .weixin, settings: settings)
+        #expect(settings.voiceShortcutState == .primary)
+        settings.voiceShortcutState = .secondary(shortcutA)
+        model.toggleTemporaryVoiceShortcut(shortcutB) { pendingApplied.append($0) }
+        model.completeOnboardingSetup()
+        #expect(settings.voiceShortcutState == .primary)
+        #expect(model.pendingTemporaryVoiceShortcut == nil)
+        #expect(pendingApplied == [false, false])
+
+        // 4. Restarting onboarding resets to primary.
+        settings.voiceShortcutState = .secondary(shortcutA)
+        settings.restartOnboarding()
+        #expect(settings.voiceShortcutState == .primary)
+
+        // 5. Skipping incomplete onboarding resets secondary state and cancels pending toggle.
+        model.started = false
+        let incompleteDefaults = EphemeralUserDefaults()
+        let incompleteSettings = AppSettings(defaults: incompleteDefaults)
+        incompleteSettings.voiceKeyMode = .suggestedShortcut
+        let incompleteModel = BridgeAppModel(settings: incompleteSettings, initialAudioDevices: [])
+        incompleteModel.started = true
+        incompleteModel.isStreaming = true
+        incompleteSettings.voiceShortcutState = .secondary(shortcutA)
+        var skipPendingApplied: Bool?
+        incompleteModel.toggleTemporaryVoiceShortcut(shortcutB) { skipPendingApplied = $0 }
+        incompleteModel.skipOnboardingSetup()
+        #expect(incompleteSettings.voiceShortcutState == .primary)
+        #expect(incompleteModel.pendingTemporaryVoiceShortcut == nil)
+        #expect(skipPendingApplied == false)
+
+        // 6. Entering or restarting onboarding when onboardingCompletedVersion is already 0
+        // synchronously cancels queued switches so releasing voice never re-applies secondary.
+        for resetThroughWizard in [
+            { SettingsPageBehavior.beginDeviceSetup(settings: incompleteSettings) },
+            { SettingsPageBehavior.beginIntegrationSetup(tool: .weixin, settings: incompleteSettings) },
+            { incompleteSettings.restartOnboarding() },
+        ] {
+            incompleteSettings.onboardingCompletedVersion = 0
+            incompleteModel.isStreaming = true
+            var raceApplied: Bool?
+            incompleteModel.toggleTemporaryVoiceShortcut(shortcutA) { raceApplied = $0 }
+            #expect(incompleteModel.pendingTemporaryVoiceShortcut != nil)
+
+            resetThroughWizard()
+
+            #expect(incompleteModel.pendingTemporaryVoiceShortcut == nil)
+            #expect(raceApplied == false)
+            #expect(incompleteSettings.voiceShortcutState == .primary)
+            incompleteModel.endVoiceSessionIfNeeded(flushAudio: false, applyPendingMappings: {})
+            #expect(incompleteSettings.voiceShortcutState == .primary)
+            #expect(incompleteSettings.effectiveVoiceKeyMode == .suggestedShortcut)
+        }
     }
 
     @Test func lateSelectionReceivesAFullSettlingIntervalWithoutBlocking() {

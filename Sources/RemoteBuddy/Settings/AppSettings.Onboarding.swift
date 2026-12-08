@@ -117,6 +117,7 @@ extension AppSettings {
     func preserveCompletedOnboarding(returnSection: SettingsSection? = nil) {
         guard isOnboardingComplete, onboardingReturnConfiguration == nil else { return }
         discardOnboardingVoiceTrial()
+        resetVoiceShortcutToPrimary()
         let configuration = OnboardingReturnConfiguration(
             completedVersion: onboardingCompletedVersion,
             step: onboardingStep,
@@ -173,6 +174,7 @@ extension AppSettings {
     func dismissOnboarding() {
         onboardingVoiceTrigger = nil
         guard canDismissOnboarding, let configuration = onboardingReturnConfiguration else { return }
+        resetVoiceShortcutToPrimary()
         for profileID in uncommittedOnboardingRemoteProfileIDs() {
             _ = removeRemoteProfile(profileID, rememberAsForgotten: false)
         }
@@ -317,6 +319,7 @@ extension AppSettings {
 
 
     func beginOnboardingVoiceTrial(_ plan: OnboardingVoicePairingPlan) {
+        resetVoiceShortcutToPrimary()
         onboardingVoiceTrigger = VoiceTriggerConfiguration(voiceKeyMode: plan.binding.shortcut,
             voiceFnTapModeEnabled: plan.fnTapModeEnabled)
         var trialBinding = plan.binding
@@ -341,7 +344,7 @@ extension AppSettings {
         guard let stagedVoiceToolBinding else { return }
         let previousTool = verifiedVoiceToolBinding?.tool ?? onboardingVoiceTool
         let verified = stagedVoiceToolBinding.verified(at: date)
-        temporaryVoiceKeyMode = nil
+        resetVoiceShortcutToPrimary()
         voiceKeyMode = verified.shortcut
         voiceFnTapModeEnabled = verified.gestureMode == .toggle
         onboardingVoiceTrigger = nil
@@ -381,6 +384,7 @@ extension AppSettings {
     }
 
     func completeOnboarding() {
+        resetVoiceShortcutToPrimary()
         let previousTool = onboardingReturnConfiguration?.voiceTool
         completedOnboardingDestination = onboardingReturnConfiguration?.returnSection
             ?? onboardingPurpose.completionDestination
@@ -397,6 +401,7 @@ extension AppSettings {
 
     func skipOnboarding() {
         guard !isOnboardingComplete, !canDismissOnboarding else { return }
+        resetVoiceShortcutToPrimary()
         let skippedStep = onboardingStep
         discardOnboardingVoiceTrial()
         onboardingVoiceTrigger = nil
@@ -423,6 +428,7 @@ extension AppSettings {
     }
 
     func restartOnboarding() {
+        resetVoiceShortcutToPrimary()
         onboardingVoiceTrigger = nil
         preserveCompletedOnboarding()
         onboardingPurpose = .initialSetup

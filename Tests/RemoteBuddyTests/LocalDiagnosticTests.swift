@@ -268,7 +268,7 @@ struct LocalDiagnosticTests {
         settings.onboardingStep = .complete
         settings.setOnboardingVoiceTool(.typeless)
         settings.voiceKeyMode = .suggestedShortcut
-        settings.temporaryVoiceKeyMode = .rightCommand
+        settings.voiceShortcutState = .secondary(.rightCommand)
         settings.voiceFnTapModeEnabled = true
         settings.bypassInputSourceSwitching = true
         settings.voiceAutoStopDuration = .fifteenMinutes

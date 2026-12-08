@@ -153,3 +153,33 @@ extension VoiceKeyMode {
         }
     }
 }
+
+/// Active trigger slot for the remote's voice button.
+/// `.primary` uses the shortcut configured through onboarding; `.secondary` overrides it
+/// for the current session until toggled off or reset by onboarding.
+enum VoiceShortcutState: Equatable, Sendable {
+    case primary
+    case secondary(VoiceKeyMode)
+
+    var secondaryShortcut: VoiceKeyMode? {
+        if case let .secondary(mode) = self { return mode }
+        return nil
+    }
+
+    var isSecondary: Bool {
+        if case .secondary = self { return true }
+        return false
+    }
+
+    func toggling(to target: VoiceKeyMode, primary: VoiceKeyMode) -> VoiceShortcutState {
+        switch self {
+        case .primary:
+            return target == primary ? .primary : .secondary(target)
+        case let .secondary(current):
+            if current == target || target == primary {
+                return .primary
+            }
+            return .secondary(target)
+        }
+    }
+}

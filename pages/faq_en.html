@@ -240,15 +240,41 @@
     <details class="troubleshooting-card" id="temporary-voice-shortcut">
       <summary><span class="troubleshooting-question">How do I temporarily switch the shortcut my voice button sends?</span></summary>
       <div class="troubleshooting-body">
-        <p><strong>Set up two distinct shortcuts in the relevant input tools and try them on your keyboard first.</strong> Remote Buddy switches which shortcut the voice button sends. Both shortcuts should work with the same <a class="text-link" href="#input-tool-hold-vs-tap">hold or tap behavior</a>, since switching keeps the behavior set in Input Method Integration.</p>
+        <p><strong>The voice button’s trigger uses two states: <code>Primary</code> and <code>Secondary</code>.</strong> Set up distinct global shortcuts in your input tools and test them on your keyboard first; Remote Buddy switches which shortcut the voice button sends. All shortcuts should use the same <a class="text-link" href="#input-tool-hold-vs-tap">hold or tap behavior</a> configured in Input Method Integration.</p>
         <ol>
-          <li>In Remote Buddy for macOS, use the Input Method Integration wizard to set your usual voice shortcut.</li>
-          <li>In Button Mapping, pick a regular remote button, open Custom Actions, and select <strong>Temporarily Switch Voice Shortcut</strong>. Record the other shortcut you already set up in the input tool.</li>
-          <li>Press the mapped button to select the alternate shortcut and press it again to restore the original. The microphone starts when you press the voice button, which sends the selected shortcut. While the alternate is active, Input Method Integration shows it on a separate <strong>Temporary shortcut</strong> row above the original.</li>
+          <li>In Remote Buddy for macOS, configure your usual <strong>Primary</strong> shortcut through the Input Method Integration wizard. Passing through the wizard (entering, completing, skipping, dismissing, or restarting it) or restarting the app always resets the voice button back to <strong>Primary</strong>.</li>
+          <li>In Button Mapping, pick one or more regular remote buttons, open Custom Actions, select <strong>Temporarily Switch Voice Shortcut</strong>, and record the alternate shortcut from your input tool (for example, shortcut A on one button and shortcut B on another).</li>
+          <li>Press a mapped switch button before pressing the voice button (switching itself does not open the microphone; pressing the voice button opens the mic and sends the active shortcut):
+            <ul>
+              <li>From <strong>Primary</strong>: pressing button A enters <strong>Secondary (shortcut A)</strong>.</li>
+              <li>From <strong>Secondary</strong> with a different shortcut (e.g. currently A, pressing button B): switches directly to <strong>Secondary (shortcut B)</strong> while remaining in Secondary state.</li>
+              <li>From <strong>Secondary</strong> with the same shortcut (e.g. currently B, pressing button B again): returns to <strong>Primary</strong>.</li>
+            </ul>
+            While in Secondary state, Input Method Integration shows the active override on a separate <strong>Temporary shortcut</strong> row above the Primary shortcut.
+          </li>
         </ol>
         <ul>
-          <li><strong>Switch between Chatterfly’s Voice Input and Command Mode.</strong> In Chatterfly’s Voice Settings, set a different shortcut for each mode and enable global shortcuts. In Remote Buddy, use Voice Input as the original shortcut and Command Mode as the alternate. To dictate a command, press the mapped switch button, then press the voice button and speak. Press the switch button again to return to dictation.</li>
-          <li><strong>Switch between WeType and Doubao dictation.</strong> Set a voice shortcut in WeType and enable <strong>Global Shortcut</strong>. Set a different shortcut in Doubao and enable <strong>Global Voice Activation</strong>. Follow the <a class="text-link" href="#microphone-selection-comparison">microphone setup instructions</a> in both tools. If WeType is your usual tool, set it up in Remote Buddy and turn on <strong>“Global Shortcut” Enabled</strong> on the Integration page so Remote Buddy skips switching the macOS input source. Record Doubao’s shortcut as the alternate. Switch and press the voice button to dictate with Doubao, then switch back to dictate with WeType.</li>
+          <li><strong>Switch across multiple modes in one tool:</strong> For example, bind Netflix to shortcut A and YouTube to shortcut B—see the <a class="text-link" href="#chatterfly-multi-mode">Chatterfly multi-mode setup guide</a> below.</li>
+          <li><strong>Switch between WeType and Doubao dictation:</strong> Set a voice shortcut in WeType and enable <strong>Global Shortcut</strong>. Set a different shortcut in Doubao and enable <strong>Global Voice Activation</strong>. Follow the <a class="text-link" href="#microphone-selection-comparison">microphone setup instructions</a> in both tools. If WeType is your usual tool, set it up in Remote Buddy and turn on <strong>“Global Shortcut” Enabled</strong> on the Integration page so Remote Buddy skips switching the macOS input source. Record Doubao’s shortcut as the alternate. Switch and press the voice button to dictate with Doubao, then switch back to dictate with WeType.</li>
+        </ul>
+      </div>
+    </details>
+
+    <details class="troubleshooting-card" id="chatterfly-multi-mode">
+      <summary><span class="troubleshooting-question">How do I switch between Tencent Chatterfly’s Voice Input, Command Mode, and Translation Mode with a remote?</span></summary>
+      <div class="troubleshooting-body">
+        <p><strong>Tencent Chatterfly lets you bind separate global shortcuts to Voice Input, Command Mode, and Translation Mode. With Remote Buddy’s Primary / Secondary switching, you can map two regular buttons to switch modes while always using the voice button itself to open and close the microphone.</strong></p>
+        <ol>
+          <li><strong>Set up three global shortcuts in Chatterfly:</strong> Open Tencent Chatterfly → Settings → Voice Settings, and assign three distinct hold-to-talk combinations for Voice Input (your Primary shortcut, e.g. <code>Ctrl + Shift + V</code>), Command Mode (shortcut A, e.g. <code>Ctrl + Shift + C</code>), and Translation Mode (shortcut B, e.g. <code>Ctrl + Shift + T</code>). Enable global shortcuts and follow the <a class="text-link" href="#microphone-selection-comparison">microphone setup instructions</a>.</li>
+          <li><strong>Set your Primary shortcut:</strong> Run the Input Method Integration wizard in Remote Buddy for Tencent Chatterfly and verify your main Voice Input shortcut (such as <code>Ctrl + Shift + V</code>) as <strong>Primary</strong>.</li>
+          <li><strong>Map regular buttons to Secondary shortcuts A and B:</strong> In Button Mapping, assign two spare buttons to Custom Actions → <strong>Temporarily Switch Voice Shortcut</strong>—for instance, map <strong>Netflix</strong> to shortcut A (Command Mode) and <strong>YouTube</strong> to shortcut B (Translation Mode).</li>
+        </ol>
+        <p><strong>Daily workflow (switch first, then press the voice button to speak):</strong></p>
+        <ul>
+          <li>Starts in <strong>Primary</strong>: press the voice button for normal Voice Input dictation.</li>
+          <li>Press <strong>Netflix</strong>: switches from Primary to <strong>Secondary (Command Mode shortcut A)</strong>; press the voice button to issue a command.</li>
+          <li>Press <strong>YouTube</strong> directly afterward: replaces shortcut A with <strong>Secondary (Translation Mode shortcut B)</strong> without toggling back first; press the voice button to dictate in Translation Mode.</li>
+          <li>Press <strong>YouTube</strong> again (the currently active Secondary button): switches back to <strong>Primary (Voice Input)</strong>. Passing through the wizard or restarting the app also resets to Primary automatically.</li>
         </ul>
       </div>
     </details>

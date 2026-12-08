@@ -361,7 +361,7 @@ struct SettingsDiagnosticSnapshot: Equatable {
             voiceTool: settings.onboardingVoiceTool.rawValue,
             voiceShortcutName: settings.effectiveVoiceKeyMode.displayName(using: localization),
             configuredVoiceKeyMode: settings.voiceKeyMode.rawValue,
-            temporaryVoiceKeyMode: settings.temporaryVoiceKeyMode?.rawValue,
+            temporaryVoiceKeyMode: settings.voiceShortcutState.secondaryShortcut?.rawValue,
             voiceTriggerEnabled: model.isVoiceTriggerEnabled,
             voiceShortcutStatusKey: model.voiceShortcutStatus.key,
             voiceFnTapModeEnabled: settings.voiceFnTapModeEnabled,
@@ -515,6 +515,7 @@ enum SettingsPageBehavior {
 
     @MainActor static func beginDeviceSetup(settings: AppSettings) {
         settings.preserveCompletedOnboarding(returnSection: .connection)
+        settings.resetVoiceShortcutToPrimary()
         settings.onboardingPurpose = settings.canDismissOnboarding ? .addDevice : .initialSetup
         settings.discardOnboardingVoiceTrial()
         settings.onboardingDevice = nil
@@ -527,6 +528,7 @@ enum SettingsPageBehavior {
     @MainActor static func beginIntegrationSetup(tool: OnboardingVoiceTool, settings: AppSettings) {
         settings.synchronizeOnboardingRemoteWithSelectedProfile()
         settings.preserveCompletedOnboarding(returnSection: .integration)
+        settings.resetVoiceShortcutToPrimary()
         settings.discardOnboardingVoiceTrial()
         settings.onboardingPurpose = settings.canDismissOnboarding && settings.onboardingControlSource != .unselected
             ? .integration : .initialSetup
