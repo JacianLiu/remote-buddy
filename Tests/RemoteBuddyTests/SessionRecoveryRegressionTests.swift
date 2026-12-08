@@ -393,13 +393,16 @@ struct SessionRecoveryRegressionTests {
         #expect(store.state == .upToDate)
     }
 
-    @Test func sensitiveMetadataIsRejectedByBothDestinationPolicies() {
+    @Test func sensitiveMetadataIsRejectedByVoiceDestinationValidation() {
         for term in ["password", "passcode", "secret", "api key", "apikey", "token", "credit card",
                      "密码", "口令", "密钥", "令牌", "信用卡"] {
             let snapshot = VoiceInputDestinationSnapshot(bundleIdentifier: "test", role: "AXTextField", subrole: "",
                 enabled: true, editable: true, protectedContent: false, semanticText: term.uppercased())
             #expect(snapshot.isSensitiveDestination)
-            #expect(!snapshot.isSafeEditableDestination)
+            let coordinator = VoiceInputDestinationCoordinator(snapshot: { snapshot })
+            if case .cancelled(.sensitiveDestination) = coordinator.waitUntilReady(completion: { _ in }) {} else {
+                Issue.record("Sensitive destination accepted for \(term)")
+            }
         }
     }
 

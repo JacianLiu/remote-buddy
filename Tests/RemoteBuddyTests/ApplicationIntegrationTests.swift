@@ -1529,26 +1529,140 @@ struct ApplicationIntegrationTests {
             isFocused: true
         ))
 
-        // Post-click confirmation only falls back when AX exposes no focused element at all.
+        // Post-click confirmation accepts container/unreadable roles on self-drawn windows
+        // while still rejecting concrete non-composer controls.
         #expect(KeyboardInjector.confirmWeChatComposerAfterClick(
-            hasReadableFocusedElement: true,
+            focusedElementRole: "AXTextArea",
             isComposerFocused: true,
             canContinue: true
         ))
         #expect(!KeyboardInjector.confirmWeChatComposerAfterClick(
-            hasReadableFocusedElement: true,
-            isComposerFocused: false,
-            canContinue: true
-        ))
-        #expect(KeyboardInjector.confirmWeChatComposerAfterClick(
-            hasReadableFocusedElement: false,
+            focusedElementRole: "AXTextField",
             isComposerFocused: false,
             canContinue: true
         ))
         #expect(!KeyboardInjector.confirmWeChatComposerAfterClick(
-            hasReadableFocusedElement: false,
+            focusedElementRole: "AXButton",
+            isComposerFocused: false,
+            canContinue: true
+        ))
+        #expect(KeyboardInjector.confirmWeChatComposerAfterClick(
+            focusedElementRole: "AXWindow",
+            isComposerFocused: false,
+            canContinue: true
+        ))
+        #expect(KeyboardInjector.confirmWeChatComposerAfterClick(
+            focusedElementRole: "AXGroup",
+            isComposerFocused: false,
+            canContinue: true
+        ))
+        #expect(KeyboardInjector.confirmWeChatComposerAfterClick(
+            focusedElementRole: nil,
+            isComposerFocused: false,
+            canContinue: true
+        ))
+        #expect(!KeyboardInjector.confirmWeChatComposerAfterClick(
+            focusedElementRole: "AXWindow",
             isComposerFocused: false,
             canContinue: false
+        ))
+        #expect(!KeyboardInjector.confirmWeChatComposerAfterClick(
+            focusedElementRole: nil,
+            isComposerFocused: false,
+            canContinue: false
+        ))
+    }
+
+    @Test func weChatHitTestFallsBackToWindowOrderOnlyWhenAXHitTestFails() {
+        let targetPID: pid_t = ProcessInfo.processInfo.processIdentifier + 100
+        let otherPID: pid_t = targetPID + 1
+        var fallbackCalls = 0
+
+        #expect(KeyboardInjector.processHitTestMatches(
+            processIdentifier: targetPID,
+            axHitTest: { (.success, targetPID) },
+            windowListFallback: { fallbackCalls += 1; return false }
+        ))
+        #expect(fallbackCalls == 0)
+
+        #expect(!KeyboardInjector.processHitTestMatches(
+            processIdentifier: targetPID,
+            axHitTest: { (.success, otherPID) },
+            windowListFallback: { fallbackCalls += 1; return true }
+        ))
+        #expect(fallbackCalls == 0)
+
+        #expect(KeyboardInjector.processHitTestMatches(
+            processIdentifier: targetPID,
+            axHitTest: { (.cannotComplete, nil) },
+            windowListFallback: { fallbackCalls += 1; return true }
+        ))
+        #expect(fallbackCalls == 1)
+
+        #expect(!KeyboardInjector.processHitTestMatches(
+            processIdentifier: targetPID,
+            axHitTest: { (.noValue, nil) },
+            windowListFallback: { fallbackCalls += 1; return false }
+        ))
+        #expect(fallbackCalls == 2)
+
+        #expect(KeyboardInjector.processHitTestMatches(
+            processIdentifier: targetPID,
+            axHitTest: { (.success, nil) },
+            windowListFallback: { fallbackCalls += 1; return true }
+        ))
+        #expect(fallbackCalls == 3)
+
+        let point = CGPoint(x: 500, y: 500)
+        let targetWindow = KeyboardInjector.OnScreenWindowSummary(
+            ownerPID: targetPID,
+            layer: 0,
+            alpha: 1,
+            bounds: CGRect(x: 100, y: 100, width: 800, height: 600)
+        )
+        let invisibleOverlay = KeyboardInjector.OnScreenWindowSummary(
+            ownerPID: otherPID,
+            layer: 8,
+            alpha: 0,
+            bounds: CGRect(x: 0, y: 0, width: 1200, height: 900)
+        )
+        let occludingWindow = KeyboardInjector.OnScreenWindowSummary(
+            ownerPID: otherPID,
+            layer: 0,
+            alpha: 1,
+            bounds: CGRect(x: 400, y: 400, width: 300, height: 300)
+        )
+        let elevatedOverlay = KeyboardInjector.OnScreenWindowSummary(
+            ownerPID: targetPID,
+            layer: 25,
+            alpha: 1,
+            bounds: CGRect(x: 400, y: 400, width: 300, height: 300)
+        )
+
+        #expect(KeyboardInjector.topmostWindowMatchesProcess(
+            [invisibleOverlay, targetWindow],
+            processIdentifier: targetPID,
+            point: point
+        ))
+        #expect(!KeyboardInjector.topmostWindowMatchesProcess(
+            [occludingWindow, targetWindow],
+            processIdentifier: targetPID,
+            point: point
+        ))
+        #expect(!KeyboardInjector.topmostWindowMatchesProcess(
+            [elevatedOverlay, targetWindow],
+            processIdentifier: targetPID,
+            point: point
+        ))
+        #expect(!KeyboardInjector.topmostWindowMatchesProcess(
+            [KeyboardInjector.OnScreenWindowSummary(
+                ownerPID: ProcessInfo.processInfo.processIdentifier,
+                layer: 0,
+                alpha: 1,
+                bounds: CGRect(x: 100, y: 100, width: 800, height: 600)
+            )],
+            processIdentifier: ProcessInfo.processInfo.processIdentifier,
+            point: point
         ))
     }
 

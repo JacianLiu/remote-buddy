@@ -691,13 +691,94 @@ extension KeyboardInjector {
             parent: { axElement($0, attribute: kAXParentAttribute) })
     }
 
-    static func accessibilityHitTestMatchesProcess(_ processIdentifier: pid_t, point: CGPoint) -> Bool {
+    struct OnScreenWindowSummary: Equatable {
+        let ownerPID: pid_t
+        let layer: Int
+        let alpha: Double
+        let bounds: CGRect
+    }
+
+    /// Walks front-to-back on-screen windows (matching `CGWindowListCopyWindowInfo`'s
+    /// documented front-to-back z-order) so `first(where:)` selects the topmost visible
+    /// window at `point` and confirms it belongs to `processIdentifier` at `layer == 0`.
+    static func topmostWindowMatchesProcess(
+        _ windows: [OnScreenWindowSummary],
+        processIdentifier: pid_t,
+        point: CGPoint
+    ) -> Bool {
         guard !AXSelfTargetPolicy.isOwnProcess(processIdentifier) else { return false }
-        var hit: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success,
-              let hit else { return false }
-        var hitPID: pid_t = 0
-        return AXUIElementGetPid(hit, &hitPID) == .success && hitPID == processIdentifier
+        guard let topmost = windows.first(where: { window in
+            window.alpha > 0 &&
+                window.layer >= 0 &&
+                window.bounds.width > 0 &&
+                window.bounds.height > 0 &&
+                window.bounds.contains(point)
+        }) else { return false }
+        return topmost.ownerPID == processIdentifier && topmost.layer == 0
+    }
+
+    static func onScreenWindowSummaries() -> [OnScreenWindowSummary] {
+        guard let rawList = CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements],
+            kCGNullWindowID
+        ) as? [[String: Any]] else { return [] }
+        return rawList.compactMap { entry in
+            guard let pidNumber = entry[kCGWindowOwnerPID as String] as? NSNumber,
+                  let layerNumber = entry[kCGWindowLayer as String] as? NSNumber,
+                  let boundsDict = entry[kCGWindowBounds as String] as? [String: Any]
+            else { return nil }
+            let alpha = (entry[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1
+            var bounds = CGRect.zero
+            guard CGRectMakeWithDictionaryRepresentation(boundsDict as CFDictionary, &bounds) else { return nil }
+            return OnScreenWindowSummary(
+                ownerPID: pidNumber.int32Value,
+                layer: layerNumber.intValue,
+                alpha: alpha,
+                bounds: bounds
+            )
+        }
+    }
+
+    /// Uses AX hit-testing first and falls back to CoreGraphics window z-order
+    /// whenever AX hit-testing fails or does not resolve a PID (`error != .success || pid == nil`).
+    /// An explicit AX hit resolving another process's PID always fails closed.
+    static func processHitTestMatches(
+        processIdentifier: pid_t,
+        axHitTest: () -> (error: AXError, pid: pid_t?),
+        windowListFallback: () -> Bool
+    ) -> Bool {
+        guard !AXSelfTargetPolicy.isOwnProcess(processIdentifier) else { return false }
+        let axResult = axHitTest()
+        if axResult.error == .success, let hitPID = axResult.pid {
+            return hitPID == processIdentifier
+        }
+        return windowListFallback()
+    }
+
+    static func accessibilityHitTestMatchesProcess(_ processIdentifier: pid_t, point: CGPoint) -> Bool {
+        processHitTestMatches(
+            processIdentifier: processIdentifier,
+            axHitTest: {
+                var hit: AXUIElement?
+                let error = AXUIElementCopyElementAtPosition(
+                    AXUIElementCreateSystemWide(),
+                    Float(point.x),
+                    Float(point.y),
+                    &hit
+                )
+                guard error == .success, let hit else { return (error, nil) }
+                var hitPID: pid_t = 0
+                let pidError = AXUIElementGetPid(hit, &hitPID)
+                return pidError == .success ? (.success, hitPID) : (pidError, nil)
+            },
+            windowListFallback: {
+                topmostWindowMatchesProcess(
+                    onScreenWindowSummaries(),
+                    processIdentifier: processIdentifier,
+                    point: point
+                )
+            }
+        )
     }
 
     /// Hit testing must start at the system-wide element so overlapping windows

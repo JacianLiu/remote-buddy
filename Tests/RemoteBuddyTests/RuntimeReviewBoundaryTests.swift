@@ -14,25 +14,24 @@ struct RuntimeReviewBoundaryTests {
             secureInputEnabled: secure)
     }
 
-    @Test func secureInputWithoutAXMarkersRejectsDirectAndPendingDestinations() {
+    @Test func secureInputWithoutAXMarkersRejectsSyncAndAsyncDestinations() {
         #expect(field(secure: true).isSensitiveDestination)
-        #expect(!field(secure: true).isSafeEditableDestination)
         let direct = VoiceInputDestinationCoordinator(snapshot: { field(secure: true) })
         let result = direct.waitUntilReady { _ in Issue.record("Direct validation should be synchronous in this test") }
         guard case .cancelled(.sensitiveDestination) = result else {
             Issue.record("Secure Input was accepted"); return
         }
-        for intent in [VoiceInputDestinationIntent.application(bundleIdentifier: "editor"), .shortcut, .focusInput] {
-            let clock = ControlledTestScheduler()
-            var current = field(secure: false)
-            let coordinator = VoiceInputDestinationCoordinator(schedule: clock.voiceSchedule, snapshot: { current })
-            let id = coordinator.beginTargetSwitch(intent: intent)
-            coordinator.completeFocusOperation(requestID: id, succeeded: true)
-            current = field(secure: true)
-            guard case .cancelled(.sensitiveDestination) = coordinator.waitUntilReady(completion: { _ in }) else {
-                Issue.record("Pending destination accepted Secure Input"); continue
-            }
-        }
+
+        let clock = ControlledTestScheduler()
+        var replies: [(VoiceInputDestinationSnapshot) -> Void] = []
+        var asyncResults: [VoiceInputDestinationWaitResult] = []
+        let asyncCoordinator = VoiceInputDestinationCoordinator(
+            schedule: clock.voiceSchedule,
+            querySnapshot: { replies.append($0) }
+        )
+        _ = asyncCoordinator.waitUntilReady { asyncResults.append($0) }
+        replies[0](field(secure: true))
+        #expect(asyncResults == [.cancelled(.sensitiveDestination)])
     }
 
     @Test func secureInputBlocksNewVoiceKeyDownButAllowsCleanup() {

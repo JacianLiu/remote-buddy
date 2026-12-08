@@ -216,24 +216,6 @@ struct RuntimeBoundaryTests {
         try Data("small".utf8).write(to: file)
         #expect(try CommonPhraseFileReader.read(from: file) == Data("small".utf8))
     }
-    @Test func focusInputWaitsForActualFocusCompletionEvenIfOldFieldWasEditable() {
-        let snapshot = VoiceInputDestinationSnapshot(bundleIdentifier: "example.editor", role: "AXTextArea", subrole: "", enabled: true, editable: true, protectedContent: false, semanticText: "Composer", focusIdentity: "old")
-        let coordinator = VoiceInputDestinationCoordinator(schedule: { _, _ in ScheduledOperation(cancellation: {}) }, snapshot: { snapshot })
-        let intent = VoiceInputDestinationIntent.resolve(configured: .init(action: .focusInput, shortcut: nil), applicationProfile: nil)
-        #expect(intent == .focusInput)
-        let id = coordinator.beginTargetSwitch(intent: .focusInput)
-        var result: VoiceInputDestinationWaitResult?
-        if case .waiting = coordinator.waitUntilReady(completion: { result = $0 }) {} else { Issue.record("Must wait for the focus callback") }
-        #expect(result == nil)
-        coordinator.completeFocusOperation(requestID: id + 1, succeeded: true)
-        #expect(result == nil)
-        coordinator.completeFocusOperation(requestID: id, succeeded: true)
-        #expect(result == .ready)
-        let failed = coordinator.beginTargetSwitch(intent: .focusInput)
-        _ = coordinator.waitUntilReady { result = $0 }
-        coordinator.completeFocusOperation(requestID: failed, succeeded: false)
-        #expect(result == .cancelled(.actionFailed))
-    }
 
     @Test func mergedHALChangesIgnoreOnlyPureDefaultInputChanges() {
         #expect(AudioHardwareChangeProperties(details: "properties=default_input,default_input").affectsOnlyDefaultInput)

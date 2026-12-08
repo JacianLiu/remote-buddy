@@ -373,7 +373,7 @@ struct ActionFeedbackTests {
                 return false
             }
         )
-        #expect(fnTapModeEnabled ? syncFail : !syncFail)
+        #expect(!syncFail)
         #expect(center.presentation?.kind == .failure)
         #expect(recordedLogs.count == 1)
         unusedCompletion?(true)

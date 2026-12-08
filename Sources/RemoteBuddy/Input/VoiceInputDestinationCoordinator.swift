@@ -22,32 +22,8 @@ enum VoiceInputDestinationWait {
 }
 
 enum VoiceInputDestinationState: Equatable {
-    case waiting
     case ready
     case cancelled(VoiceInputDestinationCancellation)
-}
-
-enum VoiceInputDestinationIntent: Equatable {
-    case application(bundleIdentifier: String)
-    case shortcut
-    case focusInput
-
-    static func resolve(
-        configured: ConfiguredButtonAction,
-        applicationProfile: CustomApplicationProfile?
-    ) -> VoiceInputDestinationIntent? {
-        if let application = configured.action.presetApplication {
-            return .application(bundleIdentifier: application.bundleIdentifier)
-        }
-        if configured.action == .openCustomApplication, let applicationProfile {
-            return .application(bundleIdentifier: applicationProfile.bundleIdentifier)
-        }
-        if configured.action == .focusInput { return .focusInput }
-        if configured.action == .customShortcut, configured.shortcut != nil {
-            return .shortcut
-        }
-        return nil
-    }
 }
 
 struct VoiceInputDestinationSnapshot: Equatable {
@@ -59,7 +35,6 @@ struct VoiceInputDestinationSnapshot: Equatable {
     let protectedContent: Bool
     let secureInputEnabled: Bool
     let semanticText: String
-    let focusIdentity: String
 
     init(
         bundleIdentifier: String?,
@@ -69,7 +44,6 @@ struct VoiceInputDestinationSnapshot: Equatable {
         editable: Bool,
         protectedContent: Bool,
         semanticText: String,
-        focusIdentity: String = "",
         secureInputEnabled: Bool = false
     ) {
         self.bundleIdentifier = bundleIdentifier
@@ -80,31 +54,17 @@ struct VoiceInputDestinationSnapshot: Equatable {
         self.protectedContent = protectedContent
         self.secureInputEnabled = secureInputEnabled
         self.semanticText = semanticText
-        self.focusIdentity = focusIdentity
     }
 
     private static let sensitiveTerms = [
         "password", "passcode", "secret", "api key", "apikey", "token", "credit card",
         "密码", "口令", "密钥", "令牌", "信用卡", "银行卡", "借记卡",
     ]
-    private static let nonEditingTerms = [
-        "search", "find", "filter", "address bar", "settings", "preferences", "command palette",
-        "搜索", "查找", "筛选", "设置", "偏好",
-    ]
 
     var isSensitiveDestination: Bool {
         if secureInputEnabled || protectedContent || role == "AXSecureTextField" || subrole == "AXSecureTextField" { return true }
         let text = semanticText.lowercased()
         return Self.sensitiveTerms.contains(where: text.contains)
-    }
-
-    var isSafeEditableDestination: Bool {
-        guard enabled, editable, !isSensitiveDestination else { return false }
-        guard role == "AXTextArea" || role == "AXTextField" || role == "AXComboBox" else {
-            return false
-        }
-        let text = semanticText.lowercased()
-        return !Self.nonEditingTerms.contains(where: text.contains)
     }
 
     static func system() -> VoiceInputDestinationSnapshot {
@@ -150,7 +110,6 @@ struct VoiceInputDestinationSnapshot: Equatable {
             editable: attributes["AXEditable"] as? Bool ?? roleIsEditable,
             protectedContent: attributes["AXProtectedContent"] as? Bool ?? false,
             semanticText: semanticText,
-            focusIdentity: "\(processIdentifier):\(CFHash(focusedElement))",
             secureInputEnabled: secureInputEnabled || SecureInputMonitor.isEnabled()
         )
     }
@@ -188,47 +147,22 @@ final class VoiceInputDestinationCoordinator {
     typealias SnapshotProvider = () -> VoiceInputDestinationSnapshot
     typealias AsyncSnapshotProvider = (@escaping (VoiceInputDestinationSnapshot) -> Void) -> Void
 
-    private struct PendingRequest {
-        let id: UInt64
-        let intent: VoiceInputDestinationIntent
-        var initialBundleIdentifier: String?
-        var initialFocusIdentity: String
-        var initialWasSafeEditable: Bool
-        var initialSnapshotCaptured = false
-        var adoptedShortcutBundleIdentifier: String?
-        var observedExpectedApplication = false
-        var focusOperationCompleted = false
-        var waiter: ((VoiceInputDestinationWaitResult) -> Void)?
-    }
-
-    private enum Evaluation {
-        case waiting
-        case ready
-        case cancelled(VoiceInputDestinationCancellation)
-    }
-
-    private let pollInterval: TimeInterval
     private let maximumWait: TimeInterval
     private let schedule: Scheduler
     private let snapshot: SnapshotProvider
     private let querySnapshot: AsyncSnapshotProvider
     private let usesAsyncSnapshots: Bool
     private var directValidationGeneration: UInt64 = 0
+    private var activeDeadline: ScheduledOperation?
     private let onStateChange: (VoiceInputDestinationState) -> Void
-    private var generation: UInt64 = 0
-    private var pendingRequest: PendingRequest?
-    private var timeoutTask: ScheduledOperation?
-    private var pollTask: ScheduledOperation?
 
     init(
-        pollInterval: TimeInterval = 0.05,
         maximumWait: TimeInterval = 5,
         schedule: @escaping Scheduler = ScheduledOperation.mainQueue,
         snapshot: SnapshotProvider? = nil,
         querySnapshot: AsyncSnapshotProvider? = nil,
         onStateChange: @escaping (VoiceInputDestinationState) -> Void = { _ in }
     ) {
-        self.pollInterval = pollInterval
         self.maximumWait = maximumWait
         self.schedule = schedule
         self.snapshot = snapshot ?? VoiceInputDestinationSnapshot.system
@@ -249,116 +183,42 @@ final class VoiceInputDestinationCoordinator {
         self.onStateChange = onStateChange
     }
 
-    @discardableResult
-    func beginTargetSwitch(
-        intent: VoiceInputDestinationIntent,
-        onCaptured: @escaping (UInt64) -> Void = { _ in }
-    ) -> UInt64 {
-        cancelPending(reason: .superseded)
-        generation &+= 1
-        let requestID = generation
-        pendingRequest = PendingRequest(
-            id: requestID,
-            intent: intent,
-            initialBundleIdentifier: nil,
-            initialFocusIdentity: "",
-            initialWasSafeEditable: false
-        )
-        timeoutTask = schedule(maximumWait) { [weak self] in
-            guard self?.pendingRequest?.id == requestID else { return }
-            self?.cancelPending(reason: .timedOut)
-        }
-        AppLogger.shared.write("VOICE DESTINATION pending request=\(requestID) intent=\(intent.logValue)")
-        querySnapshot { [weak self] initial in
-            guard let self, self.pendingRequest?.id == requestID else { return }
-            self.pendingRequest?.initialBundleIdentifier = initial.bundleIdentifier
-            self.pendingRequest?.initialFocusIdentity = initial.focusIdentity
-            self.pendingRequest?.initialWasSafeEditable = initial.isSafeEditableDestination
-            self.pendingRequest?.initialSnapshotCaptured = true
-            onCaptured(requestID)
-            if self.pendingRequest?.id == requestID, self.pendingRequest?.waiter != nil {
-                self.poll(requestID: requestID)
-            }
-        }
-        return requestID
-    }
-
-    func completeFocusOperation(requestID: UInt64, succeeded: Bool) {
-        guard pendingRequest?.id == requestID else { return }
-        guard succeeded else { cancelPending(reason: .actionFailed); return }
-        pendingRequest?.focusOperationCompleted = true
-        if pendingRequest?.waiter != nil { poll(requestID: requestID) }
-    }
-
-    func cancel(requestID: UInt64, reason: VoiceInputDestinationCancellation) {
-        guard pendingRequest?.id == requestID else { return }
-        cancelPending(reason: reason)
-    }
-
     func waitUntilReady(
         completion: @escaping (VoiceInputDestinationWaitResult) -> Void
     ) -> VoiceInputDestinationWait {
         if usesAsyncSnapshots { return waitForAsyncSnapshot(completion: completion) }
-        guard var request = pendingRequest else {
-            // Direct, explicit voice typing may target search fields or custom editors.
-            // Protected/sensitive fields must still be refused without a pending launch.
-            if snapshot().isSensitiveDestination {
-                onStateChange(.cancelled(.sensitiveDestination))
-                return .cancelled(.sensitiveDestination)
-            }
-            return .immediate
+        // Allow search fields and custom/self-drawn editors while still refusing
+        // protected or sensitive destinations.
+        if snapshot().isSensitiveDestination {
+            onStateChange(.cancelled(.sensitiveDestination))
+            return .cancelled(.sensitiveDestination)
         }
-        switch evaluate(snapshot(), request: &request) {
-        case .ready:
-            pendingRequest = request
-            completePending(with: .ready)
-            return .immediate
-        case let .cancelled(reason):
-            pendingRequest = request
-            completePending(with: .cancelled(reason))
-            return .cancelled(reason)
-        case .waiting:
-            request.waiter = completion
-            pendingRequest = request
-            onStateChange(.waiting)
-            schedulePoll(requestID: request.id)
-            return .waiting(ScheduledOperation.mainQueueCancellation { [weak self] in
-                self?.removeWaiter(requestID: request.id)
-            })
-        }
+        return .immediate
     }
 
     func shutdown() {
         directValidationGeneration &+= 1
-        cancelPending(reason: .superseded)
-    }
-
-    private func schedulePoll(requestID: UInt64) {
-        pollTask?.cancel()
-        pollTask = schedule(pollInterval) { [weak self] in
-            self?.poll(requestID: requestID)
-        }
+        activeDeadline?.cancel()
+        activeDeadline = nil
     }
 
     private func waitForAsyncSnapshot(completion: @escaping (VoiceInputDestinationWaitResult) -> Void) -> VoiceInputDestinationWait {
-        if var request = pendingRequest {
-            request.waiter = completion
-            pendingRequest = request
-            onStateChange(.waiting)
-            poll(requestID: request.id)
-            return .waiting(ScheduledOperation.mainQueueCancellation { [weak self] in self?.removeWaiter(requestID: request.id) })
-        }
+        activeDeadline?.cancel()
+        activeDeadline = nil
         directValidationGeneration &+= 1
         let token = directValidationGeneration
         let deadline = schedule(maximumWait) { [weak self] in
             guard let self, self.directValidationGeneration == token else { return }
             self.directValidationGeneration &+= 1
+            self.activeDeadline = nil
             self.onStateChange(.cancelled(.timedOut))
             completion(.cancelled(.timedOut))
         }
+        activeDeadline = deadline
         querySnapshot { [weak self] value in
             guard let self, self.directValidationGeneration == token else { return }
             self.directValidationGeneration &+= 1
+            self.activeDeadline = nil
             deadline.cancel()
             let result: VoiceInputDestinationWaitResult = value.isSensitiveDestination
                 ? .cancelled(.sensitiveDestination) : .ready
@@ -370,113 +230,9 @@ final class VoiceInputDestinationCoordinator {
         }
         return .waiting(ScheduledOperation.mainQueueCancellation { [weak self] in
             deadline.cancel()
-            if self?.directValidationGeneration == token { self?.directValidationGeneration &+= 1 }
+            guard let self, self.directValidationGeneration == token else { return }
+            self.directValidationGeneration &+= 1
+            self.activeDeadline = nil
         })
-    }
-
-    private func poll(requestID: UInt64) {
-        guard pendingRequest?.id == requestID, pendingRequest?.initialSnapshotCaptured == true else { return }
-        querySnapshot { [weak self] value in
-            guard let self, var request = self.pendingRequest, request.id == requestID else { return }
-            switch self.evaluate(value, request: &request) {
-            case .waiting:
-                self.pendingRequest = request
-                self.schedulePoll(requestID: requestID)
-            case .ready:
-                self.pendingRequest = request
-                self.completePending(with: .ready)
-            case let .cancelled(reason):
-                self.pendingRequest = request
-                self.completePending(with: .cancelled(reason))
-            }
-        }
-    }
-
-    private func evaluate(
-        _ current: VoiceInputDestinationSnapshot,
-        request: inout PendingRequest
-    ) -> Evaluation {
-        guard request.initialSnapshotCaptured else { return .waiting }
-        if current.isSensitiveDestination { return .cancelled(.sensitiveDestination) }
-        switch request.intent {
-        case let .application(expectedBundleIdentifier):
-            if current.bundleIdentifier == expectedBundleIdentifier {
-                request.observedExpectedApplication = true
-                return current.isSafeEditableDestination ? .ready : .waiting
-            }
-            if request.observedExpectedApplication {
-                return .cancelled(.targetChanged)
-            }
-            return .waiting
-
-        case .focusInput:
-            guard request.focusOperationCompleted else { return .waiting }
-            guard current.bundleIdentifier == request.initialBundleIdentifier else {
-                return .cancelled(.targetChanged)
-            }
-            return current.isSafeEditableDestination ? .ready : .waiting
-
-        case .shortcut:
-            if let adopted = request.adoptedShortcutBundleIdentifier {
-                guard current.bundleIdentifier == adopted else {
-                    return .cancelled(.targetChanged)
-                }
-                return current.isSafeEditableDestination ? .ready : .waiting
-            }
-            if current.bundleIdentifier != request.initialBundleIdentifier,
-               let currentBundleIdentifier = current.bundleIdentifier {
-                request.adoptedShortcutBundleIdentifier = currentBundleIdentifier
-                return current.isSafeEditableDestination ? .ready : .waiting
-            }
-            guard current.isSafeEditableDestination else { return .waiting }
-            if request.initialWasSafeEditable,
-               current.focusIdentity == request.initialFocusIdentity {
-                return .waiting
-            }
-            return .ready
-        }
-    }
-
-    private func completePending(with result: VoiceInputDestinationWaitResult) {
-        guard let request = pendingRequest else { return }
-        let waiter = request.waiter
-        timeoutTask?.cancel()
-        timeoutTask = nil
-        pollTask?.cancel()
-        pollTask = nil
-        pendingRequest = nil
-        switch result {
-        case .ready:
-            AppLogger.shared.write("VOICE DESTINATION ready request=\(request.id)")
-            onStateChange(.ready)
-        case let .cancelled(reason):
-            AppLogger.shared.write(
-                "VOICE DESTINATION cancelled request=\(request.id) reason=\(reason.rawValue)"
-            )
-            if waiter != nil {
-                onStateChange(.cancelled(reason))
-            }
-        }
-        waiter?(result)
-    }
-
-    private func cancelPending(reason: VoiceInputDestinationCancellation) {
-        guard pendingRequest != nil else { return }
-        completePending(with: .cancelled(reason))
-    }
-
-    private func removeWaiter(requestID: UInt64) {
-        guard pendingRequest?.id == requestID else { return }
-        cancelPending(reason: .superseded)
-    }
-}
-
-private extension VoiceInputDestinationIntent {
-    var logValue: String {
-        switch self {
-        case let .application(bundleIdentifier): return "application:\(bundleIdentifier)"
-        case .shortcut: return "shortcut"
-        case .focusInput: return "focus_input"
-        }
     }
 }

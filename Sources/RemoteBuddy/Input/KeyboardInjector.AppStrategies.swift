@@ -43,18 +43,27 @@ extension KeyboardInjector {
         return weChatComposerWindowFrame(windows)
     }
 
+    private static let weChatUnreadableFocusedRoles: Set<String> = [
+        "", "AXWindow", "AXApplication", "AXGroup", "AXUnknown",
+    ]
+
     static func confirmWeChatComposerAfterClick(
-        hasReadableFocusedElement: Bool,
+        focusedElementRole: String?,
         isComposerFocused: Bool,
         canContinue: Bool
     ) -> Bool {
         guard canContinue else { return false }
-        if hasReadableFocusedElement {
-            return isComposerFocused
+        if isComposerFocused {
+            return true
         }
-        // 自绘界面读不到 AX 焦点，点击后按已聚焦处理。
-        AppLogger.shared.write("APP INTEGRATION wechat confirm=skipped_ax_unreadable")
-        return true
+        let normalizedRole = (focusedElementRole ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if weChatUnreadableFocusedRoles.contains(normalizedRole) {
+            let roleToken = normalizedRole.isEmpty ? "none" : normalizedRole
+            // 自绘界面读不到细粒度输入框焦点，窗口/容器级焦点点击后按已聚焦处理。
+            AppLogger.shared.write("APP INTEGRATION wechat confirm=skipped_ax_unreadable focused_role=\(roleToken)")
+            return true
+        }
+        return false
     }
 
     private static func isEligibleWeChatWindow(_ window: AXUIElement) -> Bool {
@@ -83,9 +92,13 @@ extension KeyboardInjector {
                 isWeChatComposerFocused(applicationElement: applicationElement)
             },
             performWindowClick: {
-                guard effectiveCanContinue() else { return false }
+                guard effectiveCanContinue() else {
+                    AppLogger.shared.write("APP INTEGRATION wechat fallback=window_click result=skipped reason=cannot_continue")
+                    return false
+                }
                 let focusedWindow = axElement(applicationElement, attribute: kAXFocusedWindowAttribute)
                 if let focusedWindow, !isEligibleWeChatWindow(focusedWindow) {
+                    AppLogger.shared.write("APP INTEGRATION wechat fallback=window_click result=skipped reason=ineligible_window")
                     return false
                 }
                 let focusedWindowFrame = preferredWindowFrame ?? focusedWindow.flatMap { axFrame($0) }
@@ -94,21 +107,41 @@ extension KeyboardInjector {
                     return (title: axString(window, attribute: kAXTitleAttribute), frame: frame)
                 }
                 guard let frame = weChatComposerWindowFrame(focusedWindowFrame: focusedWindowFrame, windows: windows),
-                      let point = weChatComposerFocusPoint(windowFrame: frame),
-                      accessibilityHitTestMatchesProcess(processIdentifier, point: point),
-                      effectiveCanContinue()
-                else { return false }
-                return postAccessibilityFocusClick(point)
+                      let point = weChatComposerFocusPoint(windowFrame: frame) else {
+                    AppLogger.shared.write("APP INTEGRATION wechat fallback=window_click result=skipped reason=window_frame_unavailable")
+                    return false
+                }
+                guard accessibilityHitTestMatchesProcess(processIdentifier, point: point) else {
+                    AppLogger.shared.write("APP INTEGRATION wechat fallback=window_click result=skipped reason=hit_test_mismatch")
+                    return false
+                }
+                guard effectiveCanContinue() else {
+                    AppLogger.shared.write("APP INTEGRATION wechat fallback=window_click result=skipped reason=cannot_continue")
+                    return false
+                }
+                guard postAccessibilityFocusClick(point) else {
+                    AppLogger.shared.write("APP INTEGRATION wechat fallback=window_click result=skipped reason=click_failed")
+                    return false
+                }
+                return true
             },
             pauseAfterClick: { usleep(30_000) },
             confirmFocused: {
-                let hasReadableFocusedElement = axElement(applicationElement, attribute: kAXFocusedUIElementAttribute) != nil
-                let isComposerFocused = hasReadableFocusedElement ? isWeChatComposerFocused(applicationElement: applicationElement) : false
-                return confirmWeChatComposerAfterClick(
-                    hasReadableFocusedElement: hasReadableFocusedElement,
+                let focusedElement = axElement(applicationElement, attribute: kAXFocusedUIElementAttribute)
+                let focusedRole = focusedElement.map { axString($0, attribute: kAXRoleAttribute) }
+                let isComposerFocused = focusedElement != nil ? isWeChatComposerFocused(applicationElement: applicationElement) : false
+                let confirmed = confirmWeChatComposerAfterClick(
+                    focusedElementRole: focusedRole,
                     isComposerFocused: isComposerFocused,
                     canContinue: effectiveCanContinue()
                 )
+                if !confirmed {
+                    let roleToken = focusedRole.flatMap { $0.isEmpty ? nil : $0 } ?? "none"
+                    AppLogger.shared.write(
+                        "APP INTEGRATION wechat fallback=window_click result=skipped reason=confirm_failed focused_role=\(roleToken)"
+                    )
+                }
+                return confirmed
             },
             moveCaretToEnd: {
                 if let focusedElement = axElement(applicationElement, attribute: kAXFocusedUIElementAttribute) {

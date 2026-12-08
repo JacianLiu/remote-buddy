@@ -56,7 +56,7 @@ extension BridgeAppModel {
         }
         let canOpenApp = configured.action.presetApplication != nil
             || configured.action == .openCustomApplication
-        let failureHandlers: () -> ActionFeedbackActionHandlers = {
+        let failureHandlers: @MainActor @Sendable () -> ActionFeedbackActionHandlers = {
             var handlers = ActionFeedbackActionHandlers(retry: retryHandler)
             if canOpenApp {
                 handlers.openApplication = retryHandler
@@ -162,109 +162,76 @@ extension BridgeAppModel {
             return false
         }
 
-        let sendAction: (UInt64?) -> Bool = { [weak self] requestID in
-            guard let self else { return false }
-            func dispatchCompletion(
-                _ body: @escaping @MainActor @Sendable (Bool) -> Void
-            ) -> @Sendable (Bool) -> Void {
-                { succeeded in
-                    if Thread.isMainThread {
-                        MainActor.assumeIsolated { body(succeeded) }
-                    } else {
-                        DispatchQueue.main.async { body(succeeded) }
-                    }
+        func dispatchCompletion(
+            _ body: @escaping @MainActor @Sendable (Bool) -> Void
+        ) -> @Sendable (Bool) -> Void {
+            { succeeded in
+                if Thread.isMainThread {
+                    MainActor.assumeIsolated { body(succeeded) }
+                } else {
+                    DispatchQueue.main.async { body(succeeded) }
                 }
             }
-            let focusCompletion = dispatchCompletion { [weak self] succeeded in
-                if let requestID {
-                    self?.voiceInputDestinationCoordinator.completeFocusOperation(
-                        requestID: requestID,
-                        succeeded: succeeded
-                    )
-                }
-                if isAsyncFocusInput {
-                    record(succeeded ? .success : .failure(.executionFailed), nil, nil)
-                }
+        }
+        let focusCompletion = dispatchCompletion { succeeded in
+            if isAsyncFocusInput {
+                record(succeeded ? .success : .failure(.executionFailed), nil, nil)
             }
-            let launchCompletion = dispatchCompletion { [weak self] succeeded in
-                if !succeeded, let requestID {
-                    self?.voiceInputDestinationCoordinator.cancel(
-                        requestID: requestID,
-                        reason: .actionFailed
-                    )
-                }
-                if isAsyncAppLaunch {
-                    record(
-                        succeeded ? .success : .failure(.executionFailed),
-                        succeeded ? nil : failureHandlers(),
-                        nil
-                    )
-                }
-            }
-            let handled: Bool
-            if let sender {
-                handled = sender(configured, applicationProfile, focusCompletion)
-            } else if configured.action == .textSnippet,
-                      let phraseText = DirectPhrasePolicy.validatedText(from: configured.phraseText) {
-                let phraseCompletion: @MainActor @Sendable (String) -> Void = { key in
-                    switch key {
-                    case "common_phrases.inserted", "common_phrases.paste_submitted":
-                        record(.success, nil, nil)
-                    case "common_phrases.error.cancelled":
-                        record(.cancelled, nil, nil)
-                    case "common_phrases.error.accessibility_required":
-                        record(.failure(.permissionDenied), nil, nil)
-                    case "common_phrases.error.target_changed":
-                        record(.failure(.targetUnavailable), nil, localization.text(key))
-                    default:
-                        record(.failure(.executionFailed), nil, localization.text(key))
-                    }
-                }
-                handled = directPhraseInserter?(phraseText, phraseCompletion)
-                    ?? self.commonPhrases.insertDirectText(phraseText, completion: phraseCompletion)
-                if !handled {
-                    record(
-                        .failure(.targetUnavailable),
-                        nil,
-                        localization.text("common_phrases.error.target_changed")
-                    )
-                    return false
-                }
-            } else {
-                handled = KeyboardInjector.send(
-                    configured.action,
-                    shortcut: configured.shortcut,
-                    applicationProfile: applicationProfile,
-                    applicationURL: presetApplicationURL,
-                    applicationOpener: presetApplicationOpener,
-                    applicationOpenCompletion: launchCompletion,
-                    customApplicationURL: customApplicationURL,
-                    customApplicationOpener: customApplicationOpener,
-                    urlString: configured.urlString,
-                    focusInputCompletion: focusCompletion,
-                    accessibilityTrusted: accessibilityTrusted,
-                    secureInputEnabled: secureInputEnabled
+        }
+        let launchCompletion = dispatchCompletion { succeeded in
+            if isAsyncAppLaunch {
+                record(
+                    succeeded ? .success : .failure(.executionFailed),
+                    succeeded ? nil : failureHandlers(),
+                    nil
                 )
             }
-            if !handled, let requestID {
-                self.voiceInputDestinationCoordinator.cancel(requestID: requestID, reason: .actionFailed)
-            }
-            return handled
         }
-        if settings.effectiveVoiceFnTapModeEnabled,
-           let intent = VoiceInputDestinationIntent.resolve(configured: configured, applicationProfile: applicationProfile) {
-            voiceInputDestinationCoordinator.beginTargetSwitch(intent: intent) { [weak self] requestID in
-                guard self != nil else { return }
-                let ok = sendAction(requestID)
-                if !ok {
-                    record(.failure(.executionFailed), failureHandlers(), nil)
-                } else if !isAsyncFeedback {
+        let handled: Bool
+        if let sender {
+            handled = sender(configured, applicationProfile, focusCompletion)
+        } else if configured.action == .textSnippet,
+                  let phraseText = DirectPhrasePolicy.validatedText(from: configured.phraseText) {
+            let phraseCompletion: @MainActor @Sendable (String) -> Void = { key in
+                switch key {
+                case "common_phrases.inserted", "common_phrases.paste_submitted":
                     record(.success, nil, nil)
+                case "common_phrases.error.cancelled":
+                    record(.cancelled, nil, nil)
+                case "common_phrases.error.accessibility_required":
+                    record(.failure(.permissionDenied), nil, nil)
+                case "common_phrases.error.target_changed":
+                    record(.failure(.targetUnavailable), nil, localization.text(key))
+                default:
+                    record(.failure(.executionFailed), nil, localization.text(key))
                 }
             }
-            return true
+            handled = directPhraseInserter?(phraseText, phraseCompletion)
+                ?? self.commonPhrases.insertDirectText(phraseText, completion: phraseCompletion)
+            if !handled {
+                record(
+                    .failure(.targetUnavailable),
+                    nil,
+                    localization.text("common_phrases.error.target_changed")
+                )
+                return false
+            }
+        } else {
+            handled = KeyboardInjector.send(
+                configured.action,
+                shortcut: configured.shortcut,
+                applicationProfile: applicationProfile,
+                applicationURL: presetApplicationURL,
+                applicationOpener: presetApplicationOpener,
+                applicationOpenCompletion: launchCompletion,
+                customApplicationURL: customApplicationURL,
+                customApplicationOpener: customApplicationOpener,
+                urlString: configured.urlString,
+                focusInputCompletion: focusCompletion,
+                accessibilityTrusted: accessibilityTrusted,
+                secureInputEnabled: secureInputEnabled
+            )
         }
-        let handled = sendAction(nil)
         if !handled {
             record(.failure(.executionFailed), failureHandlers(), nil)
         } else if !isAsyncFeedback {
@@ -276,8 +243,6 @@ extension BridgeAppModel {
     func handleVoiceInputDestinationState(_ state: VoiceInputDestinationState) {
         guard settings.effectiveVoiceFnTapModeEnabled else { return }
         switch state {
-        case .waiting:
-            voiceShortcutStatus = LocalizedMessage("voice_button.status.waiting_for_input")
         case .ready:
             voiceShortcutStatus = LocalizedMessage("voice_button.status.input_ready")
         case .cancelled:
