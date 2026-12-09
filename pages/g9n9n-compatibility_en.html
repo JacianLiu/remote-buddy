@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>G9N9N Voice &amp; Button Compatibility Guide (Remote Buddy)</title>
-  <meta name="description" content="Compare all known Google Chromecast Voice Remote (G9N9N) HID/firmware batches on macOS, both integration paths, first-time setup checks, and mapping capabilities.">
+  <title>G9N9N / Google ATVV Hardware Test Matrix (Remote Buddy)</title>
+  <meta name="description" content="Hardware revisions, IOHID and BTLEServer log paths, ATVV hold/tap voice behavior, duration caps, and source issues for G9N9N / Google ATVV remotes.">
   <meta name="theme-color" content="#203a68">
   <link rel="canonical" href="https://remote.zfdang.com/g9n9n-compatibility_en.html">
   <link rel="alternate" hreflang="zh-CN" href="https://remote.zfdang.com/g9n9n-compatibility.html">
@@ -17,9 +17,9 @@
 <header class="nav wrap device-nav">
   <a class="brand" href="index.en.html"><img src="assets/app-icon.png" alt="" width="38" height="38"><span>Remote Buddy<small>Voice within reach</small></span></a>
   <nav aria-label="Page navigation">
-    <a href="#batches">Batch comparison</a>
-    <a href="#setup-and-modes">Setup &amp; mapping</a>
-    <a href="#voice-and-boundaries">Voice &amp; boundaries</a>
+    <a href="#batches">Hardware Matrix</a>
+    <a href="#setup-and-modes">Setup &amp; Paths</a>
+    <a href="#voice-and-boundaries">ATVV &amp; Boundaries</a>
     <span class="nav-sep" aria-hidden="true"></span>
     <a class="nav-home" href="index.en.html">Home</a>
     <span class="language-switch" aria-label="Language"><a href="g9n9n-compatibility.html" lang="zh-CN" title="中文">中</a><b aria-current="page" title="English">En</b></span>
@@ -29,129 +29,203 @@
 <main class="wrap downloads-wrap">
   <section id="batches" aria-labelledby="batches-title">
     <div class="downloads-head">
-      <h1 class="section-title" id="batches-title">G9N9N Voice &amp; Button Compatibility Guide</h1>
-      <p class="lead-sub">Even when G9N9N remotes share the same VID/PID (<code>18D1:9450</code>), model (<code>A0</code>), and <code>HID version</code> (<code>0x0110</code>), both ordinary button behavior on macOS and ATVV long-session keepalive vary by hardware revision and firmware. <strong>Remote Buddy supports known G9N9N batches through two integration paths</strong>: native batches work plug-and-play over Standard System HID, while units whose short reports are dropped by macOS work with full voice and all 14 buttons through optional <strong>Bluetooth log recovery (<code>.mobileconfig</code>, off by default)</strong>. Check <strong>Settings &gt; Connection &gt; Hardware info</strong> for your unit’s <code>HID version</code>, firmware, and Button Integration path (updated 2026-11-27).</p>
+      <h1 class="section-title" id="batches-title">G9N9N / Google ATVV Hardware Test Matrix</h1>
+      <p class="lead-sub">Updated 2026-12-09. Summary of observed BLE/DIS identity fields, ordinary button paths, ATVV voice capabilities, duration caps, and source reports.</p>
+      <ul class="device-specs">
+        <li><strong>Identity fields</strong>: Matches <strong>Settings &gt; Connection &gt; Hardware info</strong>; Firmware (FW), Software (SW), and Hardware (HW) are separate DIS/system fields, and <code>—</code> means that field was not captured in the sample.</li>
+        <li><strong>Buttons — <code>IOHID</code></strong>: HID payload length matches the descriptor declaration (e.g. full 3B <code>Report ID 1</code>), delivered directly to public macOS <code>IOHID</code> with no extra configuration.</li>
+        <li><strong>Buttons — <code>BTLEServer Log</code></strong>: Actual reports are shorter than declared (e.g. 1B <code>Report ID 1</code> or 2B <code>Report ID 2</code>) and dropped by macOS <code>BTLEServer</code> before public <code>IOHID</code>; recovered in memory when the user opts in and installs the <code>com.apple.bluetooth</code>-scoped <code>.mobileconfig</code> (off by default).</li>
+        <li><strong>Voice transport</strong>: Uses BLE GATT ATVV independently of the button HID channel; hold-to-talk, tap-to-toggle (<code>MIC_OPEN 0x0C</code>), and keepalive (<code>MIC_EXTEND 0x0E</code>) depend on the specific firmware.</li>
+      </ul>
+    </div>
+
+    <div class="download-note">
+      <strong>Validated reference unit purchase link:</strong> <code>18D1:9450</code> / <code>HID 0x0110</code> / <code>A0</code> / <code>FW 26.2</code> (<code>IOHID</code> 14 keys + Hold/Tap voice + <code>MIC_EXTEND</code> past 60s), ~¥15 CNY: <a class="text-link" href="https://mobile.yangkeduo.com/goods.html?ps=wI005ehWCi">Pinduoduo reference</a> (seller batches can change; verify version fields in Hardware Info and test a &gt;15s hold recording after delivery).
     </div>
 
     <div class="devices-table-wrap" tabindex="0" role="region" aria-labelledby="batches-title">
       <table class="devices-table">
         <thead>
           <tr>
-            <th scope="col">Observed HID / firmware batch</th>
-            <th scope="col">Support &amp; integration path</th>
-            <th scope="col">Ordinary button report payload</th>
-            <th scope="col">macOS IOHID behavior</th>
-            <th scope="col">How Remote Buddy handles it &amp; capabilities</th>
+            <th scope="col">VID:PID / HID</th>
+            <th scope="col">Model / FW / SW / HW</th>
+            <th scope="col">Buttons</th>
+            <th scope="col">Hold Voice</th>
+            <th scope="col">Tap Voice</th>
+            <th scope="col">Duration Limit</th>
+            <th scope="col">Protocol Notes</th>
+            <th scope="col">Sources</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <th scope="row"><strong>HID version <code>0x0110</code> / FW <code>26.2</code></strong><br><span class="device-model-code">PVT/MP Tested and verified</span></th>
-            <td><span class="device-status is-supported">Full Support (Native HID)</span></td>
-            <td>Report ID <code>1</code> with 3-byte descriptor; firmware sends complete 3-byte indexed payloads (for example, <code>01 00 00</code> on release).</td>
-            <td>Single-key press and release reports pass cleanly through <code>BTLEServer</code> to public <code>IOHID</code>.</td>
-            <td><strong>Standard System HID (no profile required)</strong>: Plug-and-play ATVV Voice (Smart Toggle with verified <code>MIC_EXTEND</code> keepalive past 60s, up to the configurable 3 to 30 min auto-stop cap in General, 5 min default) plus custom single, double, long presses, hold repeat, and common phrases on all 14 ordinary buttons.</td>
+            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></th>
+            <td><code>A0</code> / <code>26.2</code> / <code>26.2</code> / <code>PVT/MP</code><br><span class="device-model-code"><code>Google Inc.</code> / <code>Chromecast Remote</code></span></td>
+            <td><span class="device-status is-supported">IOHID (14 keys)</span></td>
+            <td>Supported</td>
+            <td>Supported</td>
+            <td><strong>&gt;60s</strong> (<code>MIC_EXTEND</code> works; 3–30 min host cap)</td>
+            <td>Full 3B Report ID <code>1</code>; 16 kHz (<code>0x02</code>) / 160B frames; probe <code>captured=11, no_response=0, not_present=1</code>.</td>
+            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/367">#367</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy-windows/issues/98">windows#98</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy/blob/main/docs/g9n9n-hardware-debugging.md">Capture log</a></td>
           </tr>
           <tr>
-            <th scope="row"><strong>DIS <code>A0</code> / FW <code>26.7</code></strong><br><span class="device-model-code">Short-report batch</span></th>
-            <td><span class="device-status is-supported">Full Support (Log Recovery)</span></td>
-            <td>Report ID <code>1</code> (3 bytes declared), but firmware sends only <strong>1 byte</strong> (<code>03</code> / <code>00</code>) for single-key presses and releases; 2-key chords send 2 bytes.</td>
-            <td>Single-key press and release reports are shorter than declared and dropped by <code>BTLEServer</code> before public <code>IOHID</code>.</td>
-            <td><strong>Opt-in Bluetooth Logging Profile Recovery (<code>.mobileconfig</code>, off by default)</strong>: After you enable the toggle and install the bundled <code>com.apple.bluetooth</code> profile, Remote Buddy recovers shortened Report ID 1 payloads from <code>BTLEServer</code> logs in memory, enabling all 14 ordinary buttons plus ATVV Voice and Smart Toggle (&gt;60s keepalive awaits long-duration validation on this batch).</td>
+            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></th>
+            <td><code>A3</code> / <code>26.5</code> / <code>26.5-GLOBAL</code> / <code>CR PVT/MP</code><br><span class="device-model-code"><code>Google Inc.</code></span></td>
+            <td><span class="device-status is-supported">IOHID (single keys reported)</span></td>
+            <td>Supported</td>
+            <td><span class="device-status is-planned">Unsupported</span></td>
+            <td><strong>~15s</strong> (measured 14.77–15.0s)</td>
+            <td>Indexed Report ID <code>1</code>; remote terminates stream with <code>00 02</code> at ~15s; <code>MIC_EXTEND</code> ignored and <code>MIC_OPEN</code> gets no response.</td>
+            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/370">#370</a></td>
           </tr>
           <tr>
-            <th scope="row"><strong>HID version <code>0x0110</code> / FW <code>26.0</code></strong><br><span class="device-model-code">CR PVT/MP Community report <a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/256">#256</a></span></th>
-            <td><span class="device-status is-supported">Full Support (Log Recovery)</span></td>
-            <td>3-byte max input size; public <code>IOHID</code> delivers 2-key combos only, while single-key events do not reach <code>IOHID</code>.</td>
-            <td>Single-key events do not reach public <code>IOHID</code> (same symptom as <code>26.7</code>); ATVV Voice works normally.</td>
-            <td><strong>Opt-in Bluetooth Logging Profile Recovery (<code>.mobileconfig</code>) + Native ATVV Voice</strong>: Handled via the same opt-in <code>BTLEServer</code> log recovery path once enabled and installed, supporting all 14 ordinary buttons plus ATVV Voice and Smart Toggle (&gt;60s keepalive awaits long-duration validation on this batch).</td>
+            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></th>
+            <td><code>A3</code> / <code>26.0</code> / <code>—</code> / <code>CR PVT/MP</code><br><span class="device-model-code"><code>Google Inc.</code> / <code>Chromecast Remote</code></span></td>
+            <td><span class="device-status is-supported">BTLEServer Log / Windows ETW (<code>home</code> tested)</span></td>
+            <td>Supported</td>
+            <td>Supported</td>
+            <td>Untested</td>
+            <td>Windows ETW <code>attr=0x0046</code> 1B <code>home</code> (<code>0A</code>/<code>00</code>); 16 kHz / 240B frames; tap skips <code>0x08</code> and emits <code>04 03 02 &lt;sid&gt; → 00 02</code> directly.</td>
+            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy-windows/issues/118">windows#118</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy/pull/402">PR #402</a></td>
           </tr>
           <tr>
-            <th scope="row"><strong>HID version <code>0x011B</code></strong><br><span class="device-model-code">zhuhai_jieli compatible <a class="text-link" href="https://github.com/brightac/remote-buddy/issues/7">#7</a> / <a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/280">#280</a></span></th>
-            <td><span class="device-status is-supported">Buttons Full (~60s Voice Cap)</span></td>
-            <td>Report ID <code>2</code> (16-bit LE consumer usage) declares 3 bytes excluding ID, but firmware sends only <strong>2 bytes</strong> (e.g. <code>42 00</code> / <code>00 00</code>).</td>
-            <td>Because payload size mismatches the HID descriptor, all ordinary button reports are dropped by macOS <code>BTLEServer</code> before public <code>IOHID</code>.</td>
-            <td><strong>Opt-in Bluetooth Logging Profile Recovery (<code>.mobileconfig</code>, off by default)</strong>: Recovers Report ID 2 payloads directly from <code>BTLEServer</code> unified logs once the profile is installed, providing full 14-button mapping, double/long press, and hold repeat; ATVV Voice and Smart Toggle work, but community testing (<a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/280">#280</a>) showed host <code>MIC_OPEN</code> stops silently around <strong>60.6s</strong> and <code>MIC_EXTEND</code> has no effect, so sessions remain capped at ~60s in the current version.</td>
+            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></th>
+            <td><code>—</code> / <code>26.0</code> / <code>—</code> / <code>CR PVT/MP</code><br><span class="device-model-code"><code>Google Inc.</code> / <code>Chromecast Remote</code></span></td>
+            <td><span class="device-status is-supported">BTLEServer Log (14 keys)</span></td>
+            <td>Supported</td>
+            <td>Supported</td>
+            <td>Untested</td>
+            <td><code>MaxInputReportSize=3B</code>; single-key events do not reach public <code>IOHID</code> (raw BLE trace pending).</td>
+            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/256">#256</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy/blob/main/docs/g9n9n-hardware-debugging.md">Debug notes</a></td>
+          </tr>
+          <tr>
+            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>—</code></span></th>
+            <td><code>A0</code> / <code>26.7</code> / <code>—</code> / <code>—</code><br><span class="device-model-code"><code>Google Inc.</code></span></td>
+            <td><span class="device-status is-supported">BTLEServer Log (14 keys)</span></td>
+            <td>Supported</td>
+            <td>Supported</td>
+            <td>Untested</td>
+            <td>Report ID <code>1</code> declares 3B; single press/release emits 1B (<code>03</code>/<code>00</code>) dropped by <code>BTLEServer</code>.</td>
+            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/blob/main/docs/g9n9n-hardware-debugging.md">PacketLogger capture</a></td>
+          </tr>
+          <tr>
+            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x011B</code></span></th>
+            <td><code>HID_MOUSE</code> / <code>0.0.1</code> / <code>0.0.1</code> / <code>CR PVT/MP0.0.1</code><br><span class="device-model-code"><code>zhuhai_jieli</code></span></td>
+            <td><span class="device-status is-supported">BTLEServer Log (14 keys)</span></td>
+            <td>Supported</td>
+            <td>Supported</td>
+            <td><strong>~60.6s</strong> (<code>MIC_EXTEND</code> ignored)</td>
+            <td>Report ID <code>2</code> declares 3B, sends 2B LE 16-bit (<code>42 00</code>/<code>00 00</code>) dropped by <code>BTLEServer</code>; first audio <code>351–364ms</code>, quick-tap delayed stop <code>1.28–1.30s</code>; silent cutoff at ~60.6s without <code>AUDIO_STOP</code>; Windows Raw Input <code>home</code> also triggers <code>VK_BROWSER_HOME (0xAC)</code>.</td>
+            <td><a class="text-link" href="https://github.com/brightac/remote-buddy/issues/7">brightac#7</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/280">#280</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/377">#377</a></td>
+          </tr>
+          <tr>
+            <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>—</code></span></th>
+            <td><code>—</code> / <code>0.0.1</code> / <code>—</code> / <code>—</code><br><span class="device-model-code"><code>Chromecast Remote</code></span></td>
+            <td>probe 12 keys (path unrecorded)</td>
+            <td>Supported (probe)</td>
+            <td>Untested (<code>host_open</code> passed)</td>
+            <td>Untested</td>
+            <td>16 kHz (<code>0x02</code>); Device Summary only, missing <code>2A24</code>, HID version, and full logs.</td>
+            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/378">#378</a></td>
+          </tr>
+          <tr>
+            <th scope="row"><code>18D1:9451</code><br><span class="device-model-code">HID <code>0x0105</code></span></th>
+            <td><code>ZTKA-IR57</code> / <code>V3.4.2.1</code> / <code>V1.04</code> / <code>PVT</code><br><span class="device-model-code"><code>Google TV Remote</code></span></td>
+            <td><span class="device-status is-supported">BTLEServer Log (14 keys)</span></td>
+            <td>Supported (probe)</td>
+            <td>Supported (probe)</td>
+            <td>Untested</td>
+            <td>G9N9N shell; no public <code>IOHIDDevice</code>; Report ID <code>2</code> compact 2B codes <code>01</code>–<code>0D</code>, volume on Report ID <code>1</code> (6B); 8 kHz IMA-ADPCM / 134B frames upsampled to 16 kHz.</td>
+            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/374">#374</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy/pull/376">PR #376</a></td>
+          </tr>
+          <tr>
+            <th scope="row"><code>18D1:9451</code><br><span class="device-model-code">HID <code>0x0105</code></span></th>
+            <td><code>ZTKA-IR57</code> / <code>26.5</code> / <code>V1.02</code> / <code>PVT</code><br><span class="device-model-code"><code>Google Inc.</code> / <code>Google TV Remote</code> · GY3LE shell</span></td>
+            <td><code>IOHID</code> (9 keys only)</td>
+            <td><span class="device-status is-planned">Unsupported</span></td>
+            <td><span class="device-status is-planned">Unsupported</span></td>
+            <td><strong>—</strong> (no audio stream)</td>
+            <td><strong>GY3LE shell</strong> (not G9N9N; star key at bottom-right); Volume±/Mute/Power/Star emit no BLE press code (zero-filled release only); top Keyboard collection (<code>0x01:0x06</code>) intercepted by Karabiner; <code>GET_CAPS</code> returns 10B (16 kHz/240B) but voice sends <code>00 02</code> on release only and <code>MIC_OPEN</code> gets no response.</td>
+            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/blob/main/docs/probe-detected-remotes.md">Probe ledger capture</a></td>
           </tr>
         </tbody>
       </table>
     </div>
 
     <div class="download-note" id="notice">
-      <strong>Two Integration Paths &amp; Unseen Revisions:</strong>
-      <strong>Standard System HID</strong> works plug-and-play without a profile; short-report batches deliver the same full 14-button and voice experience after manually installing the <strong>Bluetooth Logging Profile (<code>.mobileconfig</code>)</strong> and opting in. In principle, Bluetooth log recovery lets Remote Buddy bypass macOS HID restrictions and support any G9N9N hardware or firmware revision; however, if you run into a special or previously unseen hardware variant, dedicated adaptation for its packet format is still required. Open <strong>Settings &gt; Connection &gt; Hardware info</strong> to check your unit’s Button Integration path, <code>HID version</code>, and firmware revision; for profile-free plug-and-play support, choose a native unit on the <a class="text-link" href="device_en.html">Supported Remotes &amp; Buying Guide</a> (tested <code>0x0110 / FW 26.2</code> reference: <a class="text-link" href="https://mobile.yangkeduo.com/goods.html?ps=wI005ehWCi">Pinduoduo (~¥15)</a>).
+      <strong>Identification Notes:</strong>
+      Units sharing <code>18D1:9450</code>, <code>HID 0x0110</code>, or even <code>2A24=ZTKA-IR57</code> can still differ completely in button payload size and ATVV session limits. Check <strong>Settings &gt; Connection &gt; Hardware info</strong> for Button Integration, <code>HID version</code>, firmware, software, and hardware fields, and verify with a hold recording past 15s / 60s. See also the <a class="text-link" href="device_en.html">Supported Remotes page</a>.
     </div>
   </section>
 
   <section class="compare-section" id="setup-and-modes" aria-labelledby="setup-and-modes-title">
-    <h2 id="setup-and-modes-title">First-Time Setup &amp; Integration Paths</h2>
-    <p class="lead-sub">Marketing names or shared VID/PID (<code>18D1:9450</code>) alone cannot verify button behavior; the setup guide identifies the path using an actual single-key press.</p>
+    <h2 id="setup-and-modes-title">Setup Detection &amp; Button Transport Paths</h2>
+    <p class="lead-sub">Shared VID/PID or model strings alone cannot determine button transport; onboarding classifies the unit from live single-key events.</p>
 
     <div class="devices-grid">
       <article class="device-card">
         <div class="device-card-head">
           <div>
             <h3>1. Onboarding Detection</h3>
-            <span class="device-model-code">Bluetooth pairing and Step 2 check</span>
+            <span class="device-model-code">Bluetooth pairing and single-key check</span>
           </div>
           <span class="device-status is-supported">Guided flow</span>
         </div>
         <ul class="device-specs">
           <li><strong>Bluetooth pairing</strong>: Connect the remote in macOS Bluetooth settings; hold Back + Home for ~3 seconds to enter pairing mode.</li>
-          <li><strong>Press OK alone first</strong>: When public <code>IOHID</code> delivers a single-key press, Remote Buddy marks the unit as <strong>Standard System HID</strong> (native Full Support) and proceeds to test three buttons.</li>
-          <li><strong>Enable Log Recovery if single keys fail</strong>: Turn on opt-in Bluetooth log key recovery in onboarding, install the bundled <code>.mobileconfig</code> profile in System Settings &gt; Device Management, click Recheck, then press OK to test recovery. If the guide receives the press, follow the prompts to test more buttons.</li>
+          <li><strong>Press OK alone first</strong>: When public <code>IOHID</code> delivers single-key events, Remote Buddy selects the <strong>IOHID path</strong> and tests three buttons before voice setup.</li>
+          <li><strong>Enable Log Recovery if single keys fail</strong>: Turn on opt-in Bluetooth log recovery in onboarding, install the bundled <code>com.apple.bluetooth</code> <code>.mobileconfig</code> in System Settings &gt; Device Management, click Recheck, then press OK to verify recovery.</li>
         </ul>
       </article>
 
       <article class="device-card">
         <div class="device-card-head">
           <div>
-            <h3>2. Button Mapping and Integration Path</h3>
-            <span class="device-model-code">Standard System HID vs. .mobileconfig Profile</span>
+            <h3>2. Path Isolation &amp; Mapping</h3>
+            <span class="device-model-code">IOHID vs. BTLEServer Log Recovery (.mobileconfig)</span>
           </div>
-          <span class="device-status is-supported">Full 14-button support</span>
+          <span class="device-status is-supported">14-button mapping</span>
         </div>
         <ul class="device-specs">
-          <li><strong>All 14 ordinary buttons</strong>: Both paths support single, double, and long-press actions, hold repeat, and common phrases across all 14 buttons.</li>
-          <li><strong>Clear integration indicator</strong>: Settings &gt; Connection &gt; Hardware Info clearly displays whether each device uses Standard System HID or Bluetooth Logging Profile (.mobileconfig).</li>
-          <li><strong>Native isolation</strong>: Units verified for native IOHID remain isolated from log recovery so keys never double-fire.</li>
+          <li><strong>Shared mapping engine</strong>: Both <code>IOHID</code> and <code>BTLEServer</code> log recovery feed single, double, and long-press actions, hold repeat, and common phrases across all 14 buttons.</li>
+          <li><strong>Clear integration indicator</strong>: Settings &gt; Connection &gt; Hardware Info shows whether each device uses Standard System HID or Bluetooth Logging Profile (.mobileconfig).</li>
+          <li><strong>Strict isolation</strong>: Devices using <code>IOHID</code> never enter the log recovery path, preventing duplicate key triggers.</li>
         </ul>
       </article>
     </div>
   </section>
 
   <section class="compare-section" id="voice-and-boundaries" aria-labelledby="voice-and-boundaries-title">
-    <h2 id="voice-and-boundaries-title">Voice Input &amp; HID Report Boundaries</h2>
-    <p class="lead-sub">ATVV handles voice capture, Smart Toggle, and keepalive. Optional Bluetooth log recovery stays off by default and strictly scoped to com.apple.bluetooth for paired G9N9N remotes.</p>
+    <h2 id="voice-and-boundaries-title">ATVV Voice Protocol &amp; Safety Boundaries</h2>
+    <p class="lead-sub">Voice capture, tap-to-toggle, and keepalive run over BLE GATT ATVV; optional Bluetooth log recovery stays off by default and strictly scoped.</p>
 
     <div class="devices-grid">
       <article class="device-card">
         <div class="device-card-head">
           <div>
-            <h3>Voice key &amp; Smart Toggle</h3>
-            <span class="device-model-code">Dedicated ATVV audio channel</span>
+            <h3>ATVV Voice Behavior by Firmware</h3>
+            <span class="device-model-code">Independent GATT channel</span>
           </div>
-          <span class="device-status is-supported">Works on all batches</span>
+          <span class="device-status is-supported">Firmware-dependent</span>
         </div>
         <ul class="device-specs">
-          <li><strong>Dedicated microphone trigger</strong>: The Google Assistant button always controls <strong>Remote Buddy Mic</strong> and your selected dictation or voice tool; the bottom white LED stays lit while streaming audio, and battery percentage appears when readable.</li>
-          <li><strong>Smart Toggle (default)</strong>: Tap and release to speak hands-free (press again or press another key to stop), or hold past 0.7s to stop on release. Pure Push-to-Talk is also selectable in Connection settings.</li>
-          <li><strong>Session duration varies by batch</strong>: Remote Buddy sends <code>MIC_EXTEND</code> every 10s with a configurable auto-stop cap in General settings (5 min default; selectable 3 / 5 / 10 / 15 / 30 min). Whether a unit exceeds 60s depends on firmware: <code>0x0110 / FW 26.2</code> supports <code>MIC_EXTEND</code> keepalive beyond the 60s limit up to your configured auto-stop cap; <code>0x011B</code> (<code>zhuhai_jieli</code> compatible batch, per <a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/280">#280</a>) ignores <code>MIC_EXTEND</code> and stops silently around <strong>60.6s</strong> (no <code>AUDIO_STOP</code>), so sessions remain capped at ~60s in the current version; <code>26.7</code> / <code>26.0</code> await long-duration validation.</li>
+          <li><strong>Audio output role</strong>: Decoded voice audio is routed to <strong>Remote Buddy Mic</strong> for your chosen dictation or voice tool; battery percentage is shown when available.</li>
+          <li><strong>Smart Toggle (default)</strong>: A quick tap triggers host <code>MIC_OPEN (0x0C)</code> for hands-free listening (press again or another key to stop); holds past 0.7s stop on release. Pure Push-to-Talk is also selectable.</li>
+          <li><strong>Measured firmware bounds</strong>: Remote Buddy sends <code>MIC_EXTEND (0x0E)</code> every 10s up to the General auto-stop cap (3–30 min, 5 min default). <code>0x0110 / FW 26.2</code> extends past 60s; <code>0x011B</code> (<a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/280">#280</a>) ignores <code>MIC_EXTEND</code> and cuts off silently around ~60.6s; <code>A3 / 26.5-GLOBAL</code> (<a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/370">#370</a>) has a ~15s firmware hold cap and ignores <code>MIC_OPEN</code> (no tap mode).</li>
         </ul>
       </article>
 
       <article class="device-card">
         <div class="device-card-head">
           <div>
-            <h3>Safety boundaries &amp; references</h3>
-            <span class="device-model-code">Public IOHID API compliance</span>
+            <h3>Safety Boundaries &amp; Raw Sources</h3>
+            <span class="device-model-code">Public IOHID API &amp; scoped log stream</span>
           </div>
           <span class="device-status is-planned">Scope limits</span>
         </div>
         <ul class="device-specs">
-          <li><strong>Native isolation</strong>: Units verified for native <code>IOHID</code> continue using <code>IOHID</code> only and never double-fire even if the log recovery toggle is enabled.</li>
-          <li><strong>Opt-in Bluetooth logging profile (off by default, confirmed-only, fail-closed)</strong>: For short-report batches (<code>0x011B</code>, <code>26.7</code>) dropped by macOS <code>BTLEServer</code>, Remote Buddy never reads system logs by default; only when you explicitly turn on the toggle, the device has a verified HID fingerprint binding, and profile inspection confirms the bundled <code>com.apple.bluetooth</code> <code>.mobileconfig</code> profile is installed does it start the <code>subsystem == &quot;com.apple.bluetooth&quot;</code> log stream in memory, keeping reading stopped whenever status is unknown/uninstalled or <code>&lt;private&gt;</code> redaction is observed until you click Recheck.</li>
-          <li><strong>Further reading</strong>: Compare all remote hardware on the <a class="text-link" href="device_en.html">Supported Remotes page</a>, or inspect byte-level capture logs on GitHub in <a class="text-link" href="https://github.com/zfdang/remote-buddy/blob/main/docs/g9n9n-hardware-debugging.md">G9N9N hardware debugging notes</a>, <a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/256">community report #256 (0x0110 / FW 26.0)</a>, <a class="text-link" href="https://github.com/brightac/remote-buddy/issues/7">community report #7 (0x011B buttons)</a>, and <a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/280">community measurement #280 (0x011B 60.6s voice cutoff)</a>.</li>
+          <li><strong>Opt-in, confirmed-only, fail-closed</strong>: Remote Buddy reads no system logs by default; only when the user opts in, binds a verified HID fingerprint, and confirms installation of the <code>com.apple.bluetooth</code> <code>.mobileconfig</code> does it start the in-memory log stream, pausing immediately if status is unconfirmed or <code>&lt;private&gt;</code> redaction appears.</li>
+          <li><strong>Measured reports &amp; captures</strong>: See <a class="text-link" href="https://github.com/zfdang/remote-buddy/blob/main/docs/g9n9n-hardware-debugging.md">G9N9N hardware debugging notes</a>, <a class="text-link" href="https://github.com/zfdang/remote-buddy/blob/main/docs/probe-detected-remotes.md">Probe ledger</a>, <a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/367">#367</a>, <a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/370">#370</a>, <a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/256">#256</a>, <a class="text-link" href="https://github.com/brightac/remote-buddy/issues/7">brightac#7</a>, <a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/280">#280</a>, <a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/374">#374</a>, and <a class="text-link" href="https://github.com/zfdang/remote-buddy-windows/issues/118">windows#118</a>.</li>
         </ul>
       </article>
     </div>

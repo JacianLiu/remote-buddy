@@ -67,11 +67,11 @@ Remote Buddy 接收遥控器音频，解码后送入虚拟麦克风并将语音�
 4. 在“输入法集成”中配置语音快捷键（推荐默认 `Ctrl+Shift+R`，亦可选 `Fn` 或自定义快捷键），通过向导测试。
 5. 打开文本输入框，按对应遥控器的语音方式说话：G9N9N 默认短按免提（再按停止）、通常按住至少 0.7 秒，松手即停，T1 为点按开始/再按结束，小米需按住说话松手停止。使用 Typeless 等单击触发的工具，可在设置中调整开始／结束行为。
 
-部分 `0x011B` 兼容款短按后会延迟报告停止。若期间没有解出音频，遥控器在 1.0–1.5 秒后上报的停止仍可判为点按免提。详见 [G9N9N 兼容指南](docs/g9n9n-compatibility.md)。
+HID `0x011B`（`zhuhai_jieli`）短按后会延迟报告停止。若期间没有解出音频，遥控器在 1.0–1.5 秒后上报的停止仍可判为点按免提。详见 [G9N9N 实测汇总](docs/g9n9n-compatibility.md)。
 
 在“遥控器连接”页面可删除不再使用的遥控器及其应用内配置；macOS 蓝牙配对不会被删除。选择“添加设备”后，之前删除的设备可能被重新发现。
 
-小米、T1 与已验证版本的 G9N9N 可在“按键映射”中配置普通按键的单击、双击和长按。重新检查环境可在**通用设置**顶部运行向导。G9N9N 兼容款存在不同硬件与固件批次，连上 Mac 后可在“遥控器连接”查看 **HID 版本**鉴别，详见 [G9N9N 使用指南](docs/g9n9n-compatibility.md) 或[官网兼容性说明](https://remote.zfdang.com/g9n9n-compatibility.html)。
+小米、T1 与已验证版本的 G9N9N 可在“按键映射”中配置普通按键的单击、双击和长按。重新检查环境可在**通用设置**顶部运行向导。G9N9N 存在不同硬件与固件版本，连上 Mac 后可在“遥控器连接”查看 **HID 版本**及固件版本，详见 [G9N9N 实测汇总](docs/g9n9n-compatibility.md) 或[官网实测表格](https://remote.zfdang.com/g9n9n-compatibility.html)。
 
 安装需要管理员授权；首次安装或驱动变化、修复时会短暂中断音频，驱动未变化的升级会跳过音频服务重启。当前安装包未经过 Apple 公证，系统可能阻止安装。详见 [安装与发布说明](docs/releases.md)。
 
@@ -79,7 +79,7 @@ Remote Buddy 接收遥控器音频，解码后送入虚拟麦克风并将语音�
 
 | 设备与型号 | 状态 | 语音键支持 | 语音时长限制 | 普通键支持 | 购买链接 | 其他说明 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Google Chromecast Voice Remote（G9N9N） | **已支持（优先推荐）** | **点按、长按**（默认智能切换：短按免提再按停，通常按住至少 0.7 秒松手即停；可切纯长按） | **按批次而异**：`0x0110 / 26.2` 支持突破 60s 限制（可在「通用」中设置保护性自动停麦时长 3–30 分钟，默认 5 分钟）；`0x011B` 等部分兼容款约 **60s**（60.6s 静默断流，[#280](https://github.com/zfdang/remote-buddy/issues/280)） | **14 键全映射**：`0x0110 / 26.2` 原生 HID 即插即用；短报文批次（`26.7`/`26.0`/`0x011B`）启用蓝牙日志恢复（`.mobileconfig`） | 实购约 ¥15，[拼多多参考](https://mobile.yangkeduo.com/goods.html?ps=wI005ehWCi) | 理论上日志恢复可绕过 macOS 限制支持任何硬件，未见过的新批次仍需单独适配；[兼容指南](docs/g9n9n-compatibility.md) · [网页说明](https://remote.zfdang.com/g9n9n-compatibility.html) |
+| Google Chromecast Voice Remote（G9N9N） | **已支持（优先推荐）** | **按版本而异**：`0x0110 / 26.2` 支持点按免提与按住（默认智能切换，≥0.7s 松手即停）；`A3 / 26.5` 仅支持按住（`MIC_OPEN` 无响应，[#370](https://github.com/zfdang/remote-buddy/issues/370)） | **按版本而异**：`0x0110 / 26.2` 借助 `MIC_EXTEND` 可超 60s（主机 3–30 min 保护，[#367](https://github.com/zfdang/remote-buddy/issues/367)）；`0x011B` 约 **60.6s**（[#280](https://github.com/zfdang/remote-buddy/issues/280)）；`A3 / 26.5` 约 **15s** 固件硬上限（[#370](https://github.com/zfdang/remote-buddy/issues/370)） | **14 键全映射**：`0x0110 / 26.2`、`A3 / 26.5` 走 `IOHID`；`26.7`/`26.0`/`0x011B`/`ZTKA-IR57` 启用 `BTLEServer` 蓝牙日志恢复（`.mobileconfig`） | 实购约 ¥15（`0x0110 / 26.2`），[拼多多参考](https://mobile.yangkeduo.com/goods.html?ps=wI005ehWCi) | 即使同为 `18D1:9450` / `0x0110` 表现亦不同，以实际版本实测为准；[硬件版本实测汇总](docs/g9n9n-compatibility.md) · [网页表格](https://remote.zfdang.com/g9n9n-compatibility.html) |
 | 小米蓝牙遥控器 2／2 Pro（`RC001` / `RC003`） | **已支持** | **仅长按**（按住说话，松手停止） | **约 60s**（硬件固件上限） | **全控制键映射**（单击/双击/长按/常用语，原生 HID） | 2 Pro 日常 ~¥99，[小米有品](https://www.xiaomiyoupin.com/detail?gid=183179) | `RC001` = 2（干电池），`RC003` = 2 Pro（Type-C 充电）；两者语音与按键功能一致 |
 | T1 飞鼠键盘语音遥控器（含同款兼容版） | **已支持** | **点按**（已测样机按一下开始，再按一下结束） | **可配置**（已测样机支持突破 60s 持续保活，可在「通用」中设置保护性自动停麦时长 3–30 分钟，默认 5 分钟；兼容批次需另行验证） | **7 颗正面键映射** + 方向/OK、背面全键盘与飞鼠直通 | 约 ¥50，[淘宝搜索](https://s.taobao.com/search?q=T1%20%E8%93%9D%E7%89%99%20%E9%A3%9E%E9%BC%A0%20%E8%AF%AD%E9%9F%B3) | 须**蓝牙直连**（非 2.4G 接收器）；兼容批次需另行验证；[真机记录](docs/t1-remote-hardware-debugging.md) |
 | Google TV Streamer Voice Remote（GY3LE） | **计划支持** | 尚未支持 | — | 尚未支持 | — | 尚未完成适配与真机验证 |
