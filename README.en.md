@@ -32,6 +32,8 @@ This repository is the native **macOS 14 and later** edition (Apple Silicon and 
 
 <img src="pages/assets/screenshots/readme-mapping.jpg" alt="Button mapping" width="640">
 
+Want an AI assistant to help install Remote Buddy, configure macOS/Windows permissions, or set up per-app button mappings? Install the bundled [Remote Buddy Agent Skill](skills/remote-buddy/) with `npx skills add zfdang/remote-buddy --skill remote-buddy -g` (omit `-g` for project-local installation; prompts to choose target agents and requires Node.js ≥ 22.20), or browse the device and app mapping guides directly.
+
 ## What can it do?
 
 - **Pick up the remote and speak.** Dictate with your preferred input method or voice tool while you lean back, step away from your desk, or speak softly into the remote. On a G9N9N, tap once to start hands-free dictation and tap again to stop. You can also hold to talk and release to stop.
