@@ -215,14 +215,21 @@ extension BridgeAppModel {
                     "RC003 EXTENSION physical_segment_reopened trace=\(voiceSession.activeBluetoothVoiceTraceID ?? 0)"
                 )
             } else if isSmartToggleContinuation {
-                if let deadlineGeneration = smartToggle.state.enterHandsFreeActive(bridgeID: identifier) {
-                    smartToggle.reopenTimer?.cancel()
-                    smartToggle.reopenTimer = nil
-                    scheduleG9N9NSmartToggleDeadline(generation: deadlineGeneration)
-                    startVoiceSilenceNoticeMonitoring(generation: deadlineGeneration)
+                var isRollover = false
+                if let transition = smartToggle.state.enterHandsFreeActive(bridgeID: identifier) {
+                    isRollover = transition.isRollover
+                    smartToggle.cancelSegmentTimers()
+                    if !transition.isRollover {
+                        scheduleG9N9NSmartToggleDeadline(sessionGeneration: smartToggle.sessionGeneration)
+                        startVoiceSilenceNoticeMonitoring(sessionGeneration: smartToggle.sessionGeneration)
+                    }
+                    if requiresHandsFreeSegmentRollover(for: bridge) {
+                        scheduleG9N9NSmartToggleSegmentRollover(generation: transition.generation)
+                    }
                 }
                 AppLogger.shared.write(
-                    "G9N9N SMART_TOGGLE reopened trace=\(voiceSession.activeBluetoothVoiceTraceID ?? 0)"
+                    "G9N9N SMART_TOGGLE reopened trace=\(voiceSession.activeBluetoothVoiceTraceID ?? 0) " +
+                        "rollover=\(isRollover)"
                 )
             } else {
                 if voiceTapSession.isEnabled {
@@ -323,6 +330,10 @@ extension BridgeAppModel {
         bridge.deviceInformation.hidVersion == 0x011B
     }
 
+    private func requiresHandsFreeSegmentRollover(for bridge: BluetoothRemoteBridge) -> Bool {
+        bridge.deviceInformation.hidVersion == 0x011B && bridge.capabilities.version >= 0x0100
+    }
+
     func bluetoothBridgeDidStopVoice(_ bridge: BluetoothRemoteBridge) {
         defer {
             if pendingTemporaryVoiceShortcut != nil {
@@ -403,6 +414,18 @@ extension BridgeAppModel {
             enterG9N9NSmartToggleAwaitingReopen(bridge: bridge, identifier: identifier)
             return
         }
+        if smartToggle.state.shouldReopenOnSegmentRolloverStop(
+            bridgeID: identifier,
+            stopReason: bridge.lastVoiceStopReason
+        ) {
+            enterG9N9NSmartToggleAwaitingReopen(
+                bridge: bridge,
+                identifier: identifier,
+                preserveSessionTimers: true
+            )
+            return
+        }
+        let suppressStopTap = smartToggle.ownerBridgeID == identifier && smartToggle.suppressNextTapStopOnClose
         if smartToggle.ownerBridgeID == identifier {
             clearG9N9NSmartToggleState(reason: "session_stopped")
         }
@@ -415,7 +438,9 @@ extension BridgeAppModel {
                 finishLongRecording(reason: "close_confirmed")
             }
         }
-        let handledByTapMode = voiceTapSession.stopVoice()
+        let handledByTapMode = suppressStopTap
+            ? voiceTapSession.cancelVoiceWithoutStopTap()
+            : voiceTapSession.stopVoice()
         let traceID = voiceSession.activeBluetoothVoiceTraceID ?? 0
         let durationMilliseconds = voiceSession.bluetoothVoiceTraceStartedAt.map {
             max(0, Int(Date().timeIntervalSince($0) * 1_000))

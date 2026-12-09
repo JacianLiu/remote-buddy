@@ -14,14 +14,20 @@ struct VoiceSilenceNoticeTests {
         // First audio frame starts the countdown from that timestamp.
         tracker.audioReceived(at: 10)
         let beforeThresholdDue = tracker.consumePresentationIfDue(now: 69.9)
+        #expect(!tracker.isCurrentlySilent(now: 69.9))
         let atThresholdDue = tracker.consumePresentationIfDue(now: 70.0)
         #expect(!beforeThresholdDue)
         #expect(atThresholdDue)
+        #expect(tracker.isCurrentlySilent(now: 70.0))
 
-        // Repeated checks in the same session never re-trigger.
+        // Repeated checks in the same session never re-trigger, and resumed audio clears
+        // the current-silence check until another full threshold passes.
         let repeatedDue = tracker.consumePresentationIfDue(now: 130.0)
         #expect(!repeatedDue)
+        #expect(tracker.isCurrentlySilent(now: 130.0))
         tracker.audioReceived(at: 135.0)
+        #expect(!tracker.isCurrentlySilent(now: 194.9))
+        #expect(tracker.isCurrentlySilent(now: 195.0))
         let afterMoreAudioDue = tracker.consumePresentationIfDue(now: 250.0)
         #expect(!afterMoreAudioDue)
 

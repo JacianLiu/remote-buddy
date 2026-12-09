@@ -34,6 +34,15 @@ struct VoiceSilenceNoticeTracker: Equatable {
         return true
     }
 
+    func isCurrentlySilent(now: TimeInterval) -> Bool {
+        guard didPresent,
+              let lastAudioAt,
+              now.isFinite,
+              lastAudioAt.isFinite
+        else { return false }
+        return now - lastAudioAt >= Self.silenceThreshold
+    }
+
     mutating func endSession() {
         lastAudioAt = nil
         didPresent = false

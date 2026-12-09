@@ -210,16 +210,25 @@ extension BridgeAppModel {
 
     func enterG9N9NSmartToggleAwaitingReopen(
         bridge: BluetoothRemoteBridge,
-        identifier: UUID
+        identifier: UUID,
+        preserveSessionTimers: Bool = false
     ) {
-        cancelG9N9NSmartToggleTimers()
+        if preserveSessionTimers {
+            smartToggle.cancelSegmentTimers()
+        } else {
+            cancelG9N9NSmartToggleTimers()
+        }
         smartToggle.bridge = bridge
         voiceSession.isActive = false
         voiceSession.loggedBluetoothVoiceAudioDeviceIdentifier = nil
-        let generation = smartToggle.state.enterAwaitingReopen(bridgeID: identifier)
+        let generation = smartToggle.state.enterAwaitingReopen(
+            bridgeID: identifier,
+            isRollover: preserveSessionTimers
+        )
         let opened = bridge.requestMicrophoneOpen()
         AppLogger.shared.write(
-            "G9N9N SMART_TOGGLE awaiting_reopen opened=\(opened) generation=\(generation)"
+            "G9N9N SMART_TOGGLE awaiting_reopen opened=\(opened) generation=\(generation) " +
+                "rollover=\(preserveSessionTimers)"
         )
         if opened {
             scheduleG9N9NSmartToggleReopenTimeout(generation: generation)
@@ -230,45 +239,82 @@ extension BridgeAppModel {
 
     func scheduleG9N9NSmartToggleReopenTimeout(generation: UInt64) {
         smartToggle.reopenTimer?.cancel()
-        let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now() + G9N9NSmartToggleState.reopenTimeout)
-        timer.setEventHandler { [weak self] in
+        smartToggle.reopenTimer = scheduleSmartToggle(G9N9NSmartToggleState.reopenTimeout) { [weak self] in
             guard let self,
                   self.smartToggle.isAwaitingReopen,
                   self.smartToggle.generation == generation
             else { return }
             self.abortG9N9NSmartToggleSession(reason: "reopen_timeout", requestClose: true)
         }
-        smartToggle.reopenTimer = timer
-        timer.resume()
     }
 
-    func scheduleG9N9NSmartToggleDeadline(generation: UInt64) {
-        smartToggle.deadlineTimer?.cancel()
-        let timeoutSeconds = settings.voiceAutoStopDuration.timeInterval
-        let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now() + timeoutSeconds)
-        timer.setEventHandler { [weak self] in
+    func scheduleG9N9NSmartToggleSegmentRollover(generation: UInt64) {
+        smartToggle.segmentRolloverTimer?.cancel()
+        smartToggle.segmentRolloverTimer = scheduleSmartToggle(G9N9NSmartToggleState.segmentRolloverInterval) { [weak self] in
             guard let self,
                   case let .handsFreeActive(bridgeID) = self.smartToggle.phase,
-                  self.smartToggle.generation == generation
+                  self.smartToggle.generation == generation,
+                  let bridge = self.smartToggle.bridge,
+                  bridge.deviceIdentifier == bridgeID
+            else { return }
+            self.smartToggle.segmentRolloverTimer = nil
+            guard bridge.streaming else {
+                self.enterG9N9NSmartToggleAwaitingReopen(
+                    bridge: bridge,
+                    identifier: bridgeID,
+                    preserveSessionTimers: true
+                )
+                return
+            }
+            guard self.smartToggle.state.enterSegmentRollover(bridgeID: bridgeID) != nil else { return }
+            let closed = bridge.requestMicrophoneClose()
+            AppLogger.shared.write(
+                "G9N9N SMART_TOGGLE segment_rollover close_written=\(closed) " +
+                    "interval_s=\(Int(G9N9NSmartToggleState.segmentRolloverInterval))"
+            )
+            if !closed {
+                self.abortG9N9NSmartToggleSession(reason: "segment_rollover_close_failed", requestClose: false)
+            }
+        }
+    }
+
+    func scheduleG9N9NSmartToggleDeadline(sessionGeneration: UInt64) {
+        smartToggle.deadlineTimer?.cancel()
+        let timeoutSeconds = settings.voiceAutoStopDuration.timeInterval
+        smartToggle.deadlineTimer = scheduleSmartToggle(timeoutSeconds) { [weak self] in
+            guard let self,
+                  self.smartToggle.sessionGeneration == sessionGeneration,
+                  let bridgeID = self.smartToggle.ownerBridgeID
             else { return }
             let bridge = self.smartToggle.bridge
             let maxMinutes = self.settings.voiceAutoStopDuration.minutes
+            let now = bridge?.nowUptime() ?? ProcessInfo.processInfo.systemUptime
+            let suppressStopTap = self.settings.effectiveVoiceTapModeEnabled &&
+                self.voiceSilenceNoticeTracker.isCurrentlySilent(now: now)
             if bridge?.streaming == true {
+                self.smartToggle.suppressNextTapStopOnClose = suppressStopTap
                 _ = self.smartToggle.state.enterClosing(bridgeID: bridgeID)
                 self.cancelG9N9NSmartToggleTimers()
                 _ = bridge?.requestMicrophoneClose()
-                AppLogger.shared.write("G9N9N SMART_TOGGLE stopping reason=safe_timeout max_minutes=\(maxMinutes)")
+                AppLogger.shared.write(
+                    "G9N9N SMART_TOGGLE stopping reason=safe_timeout max_minutes=\(maxMinutes) " +
+                        "suppress_stop_tap=\(suppressStopTap)"
+                )
             } else {
-                self.abortG9N9NSmartToggleSession(reason: "safe_timeout", requestClose: true)
+                self.abortG9N9NSmartToggleSession(
+                    reason: "safe_timeout",
+                    requestClose: true,
+                    suppressStopTap: suppressStopTap
+                )
             }
         }
-        smartToggle.deadlineTimer = timer
-        timer.resume()
     }
 
-    func abortG9N9NSmartToggleSession(reason: String, requestClose: Bool) {
+    func abortG9N9NSmartToggleSession(
+        reason: String,
+        requestClose: Bool,
+        suppressStopTap: Bool = false
+    ) {
         guard smartToggle.isActive else { return }
         let bridge = smartToggle.bridge
         clearG9N9NSmartToggleState(reason: reason)
@@ -276,22 +322,28 @@ extension BridgeAppModel {
             _ = bridge?.requestMicrophoneClose()
         }
         voiceSession.end()
-        _ = voiceTapSession.stopVoice()
+        if suppressStopTap {
+            _ = voiceTapSession.cancelVoiceWithoutStopTap()
+        } else {
+            _ = voiceTapSession.stopVoice()
+        }
         releaseVoiceKeyIfNeeded(forceSoftware: true)
         endVoiceSessionIfNeeded(flushAudio: false)
         releaseVirtualAudioOutputIfUnused(reason: "g9n9n_smart_toggle_\(reason)")
-        AppLogger.shared.write("G9N9N SMART_TOGGLE aborted reason=\(reason)")
+        AppLogger.shared.write(
+            "G9N9N SMART_TOGGLE aborted reason=\(reason) suppress_stop_tap=\(suppressStopTap)"
+        )
     }
 
-    func startVoiceSilenceNoticeMonitoring(generation: UInt64) {
+    func startVoiceSilenceNoticeMonitoring(sessionGeneration: UInt64) {
         smartToggle.silenceNoticeTimer?.cancel()
         voiceSilenceNoticeTracker.beginSession()
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now() + 1, repeating: 1)
         timer.setEventHandler { [weak self] in
             guard let self,
+                  self.smartToggle.sessionGeneration == sessionGeneration,
                   case let .handsFreeActive(bridgeID) = self.smartToggle.phase,
-                  self.smartToggle.generation == generation,
                   let bridge = self.smartToggle.bridge,
                   bridge.deviceIdentifier == bridgeID
             else { return }

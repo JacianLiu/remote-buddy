@@ -260,6 +260,28 @@ final class VoiceTapSessionController {
         }
     }
 
+    /// Ends the active tap session without emitting a stop shortcut tap.
+    /// Used when a long silent hands-free session hits `safe_timeout` and a
+    /// toggle-mode voice tool has likely already stopped on its own, where
+    /// sending a stop tap would inadvertently start a new dictation session.
+    @discardableResult
+    func cancelVoiceWithoutStopTap() -> Bool {
+        suppressAudioUntilRemoteStop = false
+        pendingVoice = nil
+        switch phase {
+        case .idle:
+            releaseTriggerIfNeeded()
+            runIdleCompletions()
+            return false
+        case .starting, .active, .draining, .stopping:
+            generation &+= 1
+            logDrainTerminalIfNeeded(result: "cancelled", reason: "silent_safe_timeout")
+            resetSessionState()
+            runIdleCompletions()
+            return true
+        }
+    }
+
     func shutdown() {
         isEnabled = false
         isSuspended = true
