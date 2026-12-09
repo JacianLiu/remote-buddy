@@ -40,7 +40,7 @@
 
 | 报告 | 设备身份 | 实测要点 |
 | --- | --- | --- |
-| [#370 — A3 / 固件 26.5](https://github.com/zfdang/remote-buddy/issues/370) | `18D1:9450`，型号 `A3`，`0x0110`，固件 `26.5`，软件 `26.5-GLOBAL`，硬件 `CR PVT/MP` | 两位用户四组对照已确认：按住说话有约 **15 秒**固件硬上限（14.77–15.0 秒），结束帧均为遥控器 `00 02`；`MIC_EXTEND`（不发 / 5 秒 / `0E FF` / `0E 00`）无法续期，`MIC_OPEN` 无响应导致点按免提不可用；普通按键通过 `IOHID` 上报，详见 [实测汇总](g9n9n-compatibility.md#一实测版本总览) |
+| [#370 — A3 / 固件 26.5](https://github.com/zfdang/remote-buddy/issues/370) | `18D1:9450`，型号 `A3`，`0x0110`，固件 `26.5`，软件 `26.5-GLOBAL`，硬件 `CR PVT/MP` | 两位用户四组对照已确认：按住说话有约 **15 秒**固件硬上限（14.77–15.0 秒），结束帧均为遥控器 `00 02`；`MIC_EXTEND`（不发 / 5 秒 / `0E FF` / `0E 00`）无法续期。`MIC_OPEN` 无响应指 playback `0C 00`；加入 capture-mode `0C 01` 回退后，[windows#122](https://github.com/zfdang/remote-buddy-windows/issues/122) 实测点按免提持续 **53.7 秒**（Windows 单样本），普通按键通过 `IOHID` 上报，详见 [实测汇总](g9n9n-compatibility.md#一实测版本总览) |
 | [#365 — GY3LE](https://github.com/zfdang/remote-buddy/issues/365) | `18D1:9451`，广播名 `Google TV Remote` | 用户自报 VID/PID 与广播名，无 probe、无受控抓包，按键与语音格式均未实测 |
 | [#377 — Windows Home 键](https://github.com/zfdang/remote-buddy/issues/377) | `18D1:9450`，HID `0x011B`（`zhuhai_jieli`） | `home` 键映射显示桌面时系统 `VK_BROWSER_HOME` 同时打开浏览器首页；附 `app.log`，非 probe 报告 |
 

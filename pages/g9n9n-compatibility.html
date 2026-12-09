@@ -72,11 +72,11 @@
             <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></th>
             <td><code>A3</code> / <code>26.5</code> / <code>26.5-GLOBAL</code> / <code>CR PVT/MP</code><br><span class="device-model-code"><code>Google Inc.</code></span></td>
             <td><span class="device-status is-supported">IOHID（单键可用，未逐键 probe）</span></td>
-            <td>支持</td>
-            <td><span class="device-status is-planned">不支持</span></td>
-            <td><strong>~15s</strong>（实测 14.77–15.0s）</td>
-            <td>Report ID <code>1</code> 索引格式；到达上限由设备发 <code>00 02</code> 终止；<code>MIC_EXTEND</code> 无效、<code>MIC_OPEN</code> 无响应。</td>
-            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/370">#370</a></td>
+            <td>支持（<strong>~15s</strong> 硬上限）</td>
+            <td><span class="device-status is-supported">支持</span>（需 capture-mode <code>0C 01</code> 回退）</td>
+            <td>长按 <strong>~15s</strong>（14.77–15.0s）；点按免提 <strong>53.7s</strong>（Windows 单样本）</td>
+            <td>Report ID <code>1</code> 索引格式；长按到上限由设备发 <code>00 02</code> 终止、<code>MIC_EXTEND</code> 无效；点按时 playback <code>0C 00</code> 无 <code>AUDIO_START</code>，回退 capture <code>0C 01</code> 后开麦成功，需关闭 USB 选择性暂停。</td>
+            <td><a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/370">#370</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy-windows/issues/122">windows#122</a></td>
           </tr>
           <tr>
             <th scope="row"><code>18D1:9450</code><br><span class="device-model-code">HID <code>0x0110</code></span></th>
@@ -211,7 +211,7 @@
         <ul class="device-specs">
           <li><strong>音频输出角色</strong>：语音键将音频解码后送入虚拟麦克风 <strong>Remote Buddy Mic</strong>，再交由所选输入法或语音工具识别；电量服务可读时显示电量。</li>
           <li><strong>智能切换（默认）</strong>：短按并松手后主机下发 <code>MIC_OPEN (0x0C)</code> 保持免提收音（再按一次或按其他键停止）；按住超过 0.7 秒则在松手后停止。也可切为纯「按住说话」。</li>
-          <li><strong>各固件边界</strong>：主机每 10 秒发送 <code>MIC_EXTEND (0x0E)</code>（主机保护性自动停麦上限默认 5 分钟，可选 3 / 5 / 10 / 15 / 30 分钟）。实测 <code>0x0110 / FW 26.2</code> 可保活超过 60s；<code>0x011B</code>（<a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/280">#280</a>）忽略 <code>MIC_EXTEND</code> 并在 ~60.6s 静默断流；<code>A3 / 26.5-GLOBAL</code>（<a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/370">#370</a>）按住存在 ~15s 固件硬上限且 <code>MIC_OPEN</code> 无响应（不支持点按免提）。</li>
+          <li><strong>各固件边界</strong>：主机每 10 秒发送 <code>MIC_EXTEND (0x0E)</code>（主机保护性自动停麦上限默认 5 分钟，可选 3 / 5 / 10 / 15 / 30 分钟）。实测 <code>0x0110 / FW 26.2</code> 可保活超过 60s；<code>0x011B</code>（<a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/280">#280</a>）忽略 <code>MIC_EXTEND</code> 并在 ~60.6s 静默断流；<code>A3 / 26.5-GLOBAL</code>（<a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/370">#370</a>）按住存在 ~15s 固件硬上限、<code>MIC_EXTEND</code> 无效；点按时 playback <code>0C 00</code> 无应答，经 capture-mode <code>0C 01</code> 回退后 <a class="text-link" href="https://github.com/zfdang/remote-buddy-windows/issues/122">windows#122</a> 实测免提可达 53.7s（Windows 单样本，需关闭 USB 选择性暂停）。</li>
         </ul>
       </article>
 
