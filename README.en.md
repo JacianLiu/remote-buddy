@@ -8,6 +8,12 @@ Turn a remote control into a voice-input button for your computer. Press to talk
 
 This repository is the native **macOS 14 and later** edition (Apple Silicon and Intel Macs). For **Windows 10/11**, please visit the companion open-source project [Remote Buddy for Windows](https://github.com/zfdang/remote-buddy-windows) (built with .NET 10 LTS C# / WPF + VB-CABLE, featuring full ATVV protocol support and button mapping for G9N9N, Xiaomi, and other remotes).
 
+This repository also includes the [Remote Buddy Agent Skill](skills/remote-buddy/) to assist with installation, permissions, and button mapping:
+
+```bash
+npx skills add zfdang/remote-buddy --skill remote-buddy -g
+```
+
 ## Screenshots
 
 ### General
@@ -31,8 +37,6 @@ This repository is the native **macOS 14 and later** edition (Apple Silicon and 
 ### Button mapping
 
 <img src="pages/assets/screenshots/readme-mapping.jpg" alt="Button mapping" width="640">
-
-Want an AI assistant to help install Remote Buddy, configure macOS/Windows permissions, or set up per-app button mappings? Install the bundled [Remote Buddy Agent Skill](skills/remote-buddy/) with `npx skills add zfdang/remote-buddy --skill remote-buddy -g` (omit `-g` for project-local installation; prompts to choose target agents and requires Node.js ≥ 22.20), or browse the device and app mapping guides directly.
 
 ## What can it do?
 

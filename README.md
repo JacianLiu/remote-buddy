@@ -8,6 +8,12 @@ Remote Buddy（遥控搭子）把遥控器变成电脑上的语音输入按钮�
 
 本仓库为原生 **macOS 14 及以上版本**（支持 Apple Silicon 和 Intel Mac）。Windows 10/11 请移步同源开源项目 [Remote Buddy for Windows](https://github.com/zfdang/remote-buddy-windows)（基于 .NET 10 LTS C# / WPF + VB-CABLE 构建，完整支持 ATVV 协议与 G9N9N / 小米遥控器等设备按键映射）。
 
+仓库附带 [Remote Buddy Agent Skill](skills/remote-buddy/)，可辅助完成安装、权限配置与按键映射：
+
+```bash
+npx skills add zfdang/remote-buddy --skill remote-buddy -g
+```
+
 ## 界面预览
 
 ### 通用
@@ -31,8 +37,6 @@ Remote Buddy（遥控搭子）把遥控器变成电脑上的语音输入按钮�
 ### 按键映射
 
 <img src="pages/assets/screenshots/readme-mapping.jpg" alt="按键映射" width="640">
-
-不确定怎么安装、配置权限或分配按键？仓库附带一份通用的 [Remote Buddy Agent Skill 与配置指南](skills/remote-buddy/)，覆盖 macOS / Windows 安装与权限配置、全局按键基线、各设备键位差异以及常见应用推荐映射。可通过 `npx skills add zfdang/remote-buddy --skill remote-buddy -g` 全局安装到 AI 助手（省略 `-g` 则安装到当前项目；安装时会提示选择目标助手，需 Node.js ≥ 22.20），也欢迎按目录中的模板补充更多设备与应用方案。
 
 ## 能做什么
 
