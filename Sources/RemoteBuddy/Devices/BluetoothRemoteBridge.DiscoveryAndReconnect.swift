@@ -348,6 +348,7 @@ extension BluetoothRemoteBridge {
         googleModelNumberUnavailableReason = nil
         reportedHIDIdentity = nil
         capabilities = Self.defaultCapabilities
+        prefersCaptureModeMicrophoneOpen = false
         currentAttemptUsesCachedTarget = false
         resetSession(reason: reason)
         audioDecoder.reset(peripheral: true)

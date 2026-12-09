@@ -219,6 +219,12 @@ final class BluetoothRemoteBridge: NSObject {
     var streamStopWatchdog: ScheduledOperation?
     var streamStopWatchdogToken: UUID?
     var cancelledMicrophoneOpenAt: TimeInterval?
+    var microphoneOpenFallback: ScheduledOperation?
+    var hostMicrophoneOpenSentAt: TimeInterval?
+    var hostMicrophoneOpenUsedCaptureMode = false
+    var hostOpenedStream = false
+    /// Set once this connection answered only the Capture-mode `MIC_OPEN` fallback.
+    var prefersCaptureModeMicrophoneOpen = false
     var sessionID: UInt8 = 0
     var activeStreamSessionID: UInt8?
     var lastStopAt: TimeInterval?

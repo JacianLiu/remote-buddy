@@ -14,6 +14,9 @@ struct ATVVProtocolTests {
         #expect(ATVVProtocol.inboundControlDiagnostic([0xFF, 0xDE, 0xAD]) ==
             "opcode=0xFF bytes=3 payload=unclassified")
         #expect(ATVVProtocol.inboundControlDiagnostic([0x0A, 0, 0, 42, 0xDE, 0xAD, 6]) == nil)
+        // A3 / 26.5 CAPS_RESP is 10 bytes (#370).
+        #expect(ATVVProtocol.inboundControlDiagnostic([0x0B, 0x01, 0x00, 0x02, 0x03, 0x00, 0xF0, 0x01, 0x00, 0x1A]) ==
+            "opcode=0x0B bytes=10 payload=0B 01 00 02 03 00 F0 01 00 1A")
     }
 
     @Test func invalidFrameSizesCannotStartOrAccumulateAudio() {
@@ -56,6 +59,7 @@ struct ATVVProtocolTests {
 
     @Test func versionSpecificMicrophoneCommands() {
         #expect(ATVVProtocol.microphoneOpen(version: 0x0100, codec: 0x02) == Data([0x0C, 0x00]))
+        #expect(ATVVProtocol.microphoneOpen(version: 0x0100, codec: 0x02, mode: .capture) == Data([0x0C, 0x01]))
         #expect(ATVVProtocol.microphoneOpen(version: 0x0001, codec: 0x02) == Data([0x0C, 0x00, 0x02]))
         #expect(ATVVProtocol.microphoneClose(version: 0x0100, sessionID: 7) == Data([0x0D, 0x07]))
         #expect(ATVVProtocol.microphoneClose(version: 0x0001, sessionID: 7) == Data([0x0D]))

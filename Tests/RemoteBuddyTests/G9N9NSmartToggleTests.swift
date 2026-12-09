@@ -312,6 +312,93 @@ struct G9N9NSmartToggleTests {
         }
     }
 
+    /// `A3 / 26.5` (#370): ignores `0C 00`, answers `0C 01` with a reason-`0x03` AUDIO_START,
+    /// only honours `0D 00` for that stream, and reports a second press as a new `04 03 02`.
+    @Test func captureModeFallbackReopensHandsFreeOnFirmware265AndClosesWithStreamZero() async throws {
+        let fixture = try makeSmartToggleFixture(voiceButtonMode: .smartToggle)
+        let (model, bridge, clock, flushAudio, _, writtenCommands, keyEdges) = fixture
+        defer {
+            model.started = false
+            bridge.stop()
+        }
+
+        bridge.simulateControlPacketForTesting(Data([0x04, 0x03, 0x02, 0x37]))
+        await flushAudio()
+        clock.advance(to: 1_134)
+        bridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
+        await flushAudio()
+        #expect(model.smartToggle.isAwaitingReopen)
+        #expect(writtenCommands() == [Data([0x0C, 0x00])])
+
+        // No answer to Playback mode: Capture mode is sent once after the fallback delay.
+        clock.advance(to: 2_133)
+        #expect(writtenCommands() == [Data([0x0C, 0x00])])
+        clock.advance(to: 2_134)
+        #expect(writtenCommands() == [Data([0x0C, 0x00]), Data([0x0C, 0x01])])
+
+        // The answer carries reason 0x03 and a fresh id; it must reopen, not count as a second press.
+        clock.advance(to: 2_180)
+        bridge.simulateControlPacketForTesting(Data([0x04, 0x03, 0x02, 0x38]))
+        await flushAudio()
+        #expect(model.smartToggle.phase == .handsFreeActive(bridgeID: bridge.deviceIdentifier!))
+        #expect(model.isStreaming)
+        #expect(keyEdges() == [true])
+
+        // Keepalive addresses the host-opened stream as 0x00.
+        clock.advance(to: 12_180)
+        #expect(writtenCommands().last == Data([0x0E, 0x00]))
+
+        // Second press arrives as a new physical AUDIO_START (no 0x08), then its release.
+        clock.advance(to: 13_000)
+        bridge.simulateControlPacketForTesting(Data([0x04, 0x03, 0x02, 0x39]))
+        guard case .closing = model.smartToggle.phase else {
+            Issue.record("Expected closing phase after second press")
+            return
+        }
+        #expect(writtenCommands().last == Data([0x0D, 0x39]))
+        clock.advance(to: 13_140)
+        bridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
+        await flushAudio()
+        #expect(!model.smartToggle.isActive)
+        #expect(!model.isStreaming)
+        #expect(keyEdges() == [true, false])
+
+        // Later host opens on the same connection go straight to Capture mode without a fallback,
+        // and the host-opened stream is closed with 0x00.
+        let beforeReopen = writtenCommands().count
+        clock.advance(to: 20_000)
+        #expect(bridge.requestMicrophoneOpen())
+        clock.advance(to: 20_050)
+        bridge.simulateControlPacketForTesting(Data([0x04, 0x03, 0x02, 0x3A]))
+        await flushAudio()
+        #expect(bridge.streaming)
+        clock.advance(to: 22_000)
+        #expect(Array(writtenCommands().dropFirst(beforeReopen)) == [Data([0x0C, 0x01])])
+        #expect(bridge.requestMicrophoneClose())
+        #expect(writtenCommands().last == Data([0x0D, 0x00]))
+    }
+
+    @Test func playbackModeAnswerCancelsCaptureModeFallback() async throws {
+        let fixture = try makeSmartToggleFixture(voiceButtonMode: .smartToggle)
+        let (model, bridge, clock, flushAudio, _, writtenCommands, _) = fixture
+        defer {
+            model.started = false
+            bridge.stop()
+        }
+
+        bridge.simulateControlPacketForTesting(Data([0x04, 0x03, 0x02, 0x01]))
+        await flushAudio()
+        clock.advance(to: 1_200)
+        bridge.simulateControlPacketForTesting(Data([0x00]))
+        await flushAudio()
+        clock.advance(to: 1_226)
+        bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
+        await flushAudio()
+        clock.advance(to: 5_000)
+        #expect(writtenCommands() == [Data([0x0C, 0x00])])
+        #expect(model.smartToggle.phase == .handsFreeActive(bridgeID: bridge.deviceIdentifier!))
+    }
+
     @Test func shortTapReopensHandsFreeAndSecondPress0x08StopsCleanly() async throws {
         let fixture = try makeSmartToggleFixture(voiceButtonMode: .smartToggle)
         let (model, bridge, clock, flushAudio, _, writtenCommands, keyEdges) = fixture
