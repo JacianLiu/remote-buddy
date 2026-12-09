@@ -143,6 +143,10 @@ final class BluetoothRemoteBridge: NSObject {
     let scheduleReconnect: (TimeInterval, DispatchWorkItem) -> Void
     var connectionTimeoutWorkItem: DispatchWorkItem?
     var initializationTimeoutWorkItem: DispatchWorkItem?
+    var capabilitiesRetryWorkItem: ScheduledOperation?
+    var capabilitiesRetryToken: UUID?
+    var capabilitiesRetryAttempt = 0
+    let scheduleCapabilitiesRetryOp: OperationScheduler
     let disconnectWatchdog = BluetoothDisconnectWatchdog()
     var capabilitiesRequested = false
     var capabilitiesConfirmed = false
@@ -248,6 +252,8 @@ final class BluetoothRemoteBridge: NSObject {
     var cachedTargetFailureCountForTesting: Int { reconnectPolicy.cachedTargetFailureCount }
     var allowsCachedTargetRetrievalForTesting: Bool { reconnectPolicy.allowsCachedTargetRetrieval }
     var isBatteryPollingActiveForTesting: Bool { batteryPollingActive }
+    var hasPendingCapabilitiesRetryForTesting: Bool { capabilitiesRetryWorkItem != nil }
+    var capabilitiesConfirmedForTesting: Bool { capabilitiesConfirmed }
 
     @discardableResult
     func advanceCachedTargetRetrievalPermissionForTesting() -> Bool {
@@ -342,6 +348,22 @@ final class BluetoothRemoteBridge: NSObject {
             updateBatteryPollingSchedule(generation: generation)
         }
     }
+
+    func simulateAwaitingCapabilitiesForTesting(
+        candidateFamily: RemoteProtocolFamily = .xiaomi,
+        modelFormatResolved: Bool = false
+    ) {
+        shouldRun = true
+        generationCounter &+= 1
+        let generation = generationCounter
+        self.candidateFamily = candidateFamily
+        self.modelFormatResolved = modelFormatResolved
+        capabilitiesRequested = true
+        capabilitiesConfirmed = false
+        lifecycle = .awaitingCapabilities(generation)
+        state = .discovering
+        scheduleCapabilitiesRetry(generation: generation)
+    }
 #endif
 
     let serviceUUID = CBUUID(string: ATVVProtocol.serviceUUID)
@@ -406,12 +428,14 @@ final class BluetoothRemoteBridge: NSObject {
         excludedIdentifiers: @escaping () -> Set<UUID> = { [] },
         scheduleReconnect: @escaping (TimeInterval, DispatchWorkItem) -> Void = { delay, work in
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
-        }
+        },
+        scheduleCapabilitiesRetry: @escaping OperationScheduler = ScheduledOperation.mainQueue
     ) {
         self.settings = settings
         self.audioDecoder = audioPipeline
         self.voiceDiagnosticLogger = voiceDiagnosticLogger
         self.scheduleMicrophoneClose = scheduleMicrophoneClose
+        self.scheduleCapabilitiesRetryOp = scheduleCapabilitiesRetry
         self.enabledFamilies = enabledFamilies
         self.adoptUnidentifiedATVVAsT1 = adoptUnidentifiedATVVAsT1
         self.delegate = delegate
@@ -427,6 +451,7 @@ final class BluetoothRemoteBridge: NSObject {
         reconnectWorkItem?.cancel()
         connectionTimeoutWorkItem?.cancel()
         initializationTimeoutWorkItem?.cancel()
+        capabilitiesRetryWorkItem?.cancel()
         batteryRefreshWorkItem?.cancel()
         microphoneKeepalive?.cancel()
         streamStopWatchdog?.cancel()
@@ -477,7 +502,10 @@ final class BluetoothRemoteBridge: NSObject {
         state = .stopped
     }
 
-    func reconnectNow(clearWakeFailureLatch: Bool = true) {
+    func reconnectNow(
+        clearWakeFailureLatch: Bool = true,
+        resetReconnectPolicy: Bool = true
+    ) {
         if clearWakeFailureLatch {
             wakeRecoveryLatch.clearFailureLatch()
         }
@@ -491,7 +519,9 @@ final class BluetoothRemoteBridge: NSObject {
         }
         _ = systemSuspension.consumeConnectionCycleNeeded()
         reconnectWorkItem?.cancel()
-        reconnectPolicy.reset()
+        if resetReconnectPolicy {
+            reconnectPolicy.reset()
+        }
         transientUnauthorizedRetryCount = 0
         stopScan()
         if let central, let peripheral, peripheral.state != .disconnected {
@@ -562,6 +592,7 @@ final class BluetoothRemoteBridge: NSObject {
             connectionTimeoutWorkItem = nil
             initializationTimeoutWorkItem?.cancel()
             initializationTimeoutWorkItem = nil
+            cancelCapabilitiesRetry()
             AppLogger.shared.write(
                 "BLE SYSTEM_SUSPENSION phase=started result=paused reason=\(reason) " +
                     "lifecycle=\(String(describing: lifecycle)) " +
@@ -583,10 +614,16 @@ final class BluetoothRemoteBridge: NSObject {
     func resumeConnectionCycleIfNeeded(reason: String) {
         guard shouldRun, !lifecycle.isReady else { return }
         guard systemSuspension.consumeConnectionCycleNeeded() else { return }
+        let preservePausedState = wakeRecoveryLatch.wakeRecoveryFailed ||
+            reconnectPolicy.isCachedTargetPaused
         AppLogger.shared.write(
             "BLE SYSTEM_SUSPENSION phase=recovering result=requested reason=\(reason) " +
-                "lifecycle=\(String(describing: lifecycle))"
+                "lifecycle=\(String(describing: lifecycle)) " +
+                "preserve_paused=\(preservePausedState)"
         )
-        reconnectNow()
+        reconnectNow(
+            clearWakeFailureLatch: !preservePausedState,
+            resetReconnectPolicy: !preservePausedState
+        )
     }
 }

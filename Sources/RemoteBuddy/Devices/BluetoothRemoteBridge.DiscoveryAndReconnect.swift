@@ -340,6 +340,7 @@ extension BluetoothRemoteBridge {
         connectionTimeoutWorkItem = nil
         initializationTimeoutWorkItem?.cancel()
         initializationTimeoutWorkItem = nil
+        cancelCapabilitiesRetry()
         capabilitiesRequested = false
         capabilitiesConfirmed = false
         modelFormatResolved = false
@@ -513,8 +514,7 @@ extension BluetoothRemoteBridge {
         )
         let cachedIdentifierBypassed = targetIdentifier != nil &&
             !reconnectPolicy.allowsCachedTargetRetrieval
-        let cachedPaused = targetIdentifier != nil &&
-            reconnectPolicy.cachedTargetFailureCount >= BluetoothReconnectPolicy.maximumCachedTargetFailures
+        let cachedPaused = targetIdentifier != nil && reconnectPolicy.isCachedTargetPaused
         AppLogger.shared.write(
             "BLE RECONNECT scheduled failure_count=\(reconnectPolicy.consecutiveFailureCount) " +
                 "delay_ms=\(Int((delay * 1_000).rounded())) " +

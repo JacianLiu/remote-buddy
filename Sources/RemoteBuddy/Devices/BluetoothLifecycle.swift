@@ -381,10 +381,25 @@ struct BluetoothReconnectPolicy {
         return allowed
     }
 
+    var isCachedTargetPaused: Bool {
+        cachedTargetFailureCount >= Self.maximumCachedTargetFailures
+    }
+
     mutating func reset() {
         consecutiveFailureCount = 0
         cachedTargetFailureCount = 0
         allowsCachedTargetRetrieval = true
+    }
+}
+
+enum BluetoothCapabilitiesRetryPolicy {
+    /// Relative retry delays inside the 8s initialization timeout after the initial
+    /// `GET_CAPS` write: retries at +0.6s, +1.8s, and +4.2s, leaving 3.8s before timeout.
+    static let retryDelays: [TimeInterval] = [0.6, 1.2, 2.4]
+
+    static func nextDelay(afterAttempt attempt: Int) -> TimeInterval? {
+        guard retryDelays.indices.contains(attempt) else { return nil }
+        return retryDelays[attempt]
     }
 }
 

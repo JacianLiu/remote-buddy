@@ -1689,4 +1689,199 @@ struct BluetoothLifecycleTests {
         #expect(bridge.transientUnauthorizedRetryCount == 0)
         #expect(bridge.systemSuspension.connectionCycleNeeded)
     }
+
+    @Test func capabilitiesRetryPolicyProvidesBoundedDelaysInsideInitializationTimeout() {
+        #expect(BluetoothCapabilitiesRetryPolicy.nextDelay(afterAttempt: 0) == 0.6)
+        #expect(BluetoothCapabilitiesRetryPolicy.nextDelay(afterAttempt: 1) == 1.2)
+        #expect(BluetoothCapabilitiesRetryPolicy.nextDelay(afterAttempt: 2) == 2.4)
+        #expect(BluetoothCapabilitiesRetryPolicy.nextDelay(afterAttempt: 3) == nil)
+    }
+
+    @Test @MainActor func capabilitiesRetryResendsGetCapsAndCancelsOnCapabilitiesResponse() throws {
+        let scheduler = ControlledTestScheduler()
+        var written: [Data] = []
+        let bridge = BluetoothRemoteBridge(
+            settings: AppSettings(defaults: EphemeralUserDefaults()),
+            delegate: NoopBridgeDelegate(),
+            scheduleCapabilitiesRetry: scheduler.voiceSchedule
+        )
+        defer { bridge.stop() }
+        bridge.testingControlWriteHandler = { data in
+            written.append(data)
+            return true
+        }
+
+        bridge.simulateAwaitingCapabilitiesForTesting(modelFormatResolved: false)
+        #expect(scheduler.tasks.map(\.delay) == [600])
+        #expect(bridge.hasPendingCapabilitiesRetryForTesting)
+
+        scheduler.runNext()
+        #expect(written == [ATVVProtocol.getCapabilitiesV10])
+        #expect(scheduler.tasks.map(\.delay) == [600, 1200])
+
+        let secondTask = try #require(scheduler.tasks.last)
+        #expect(!secondTask.cancelled)
+
+        // Valid ATVV v1.0 CAPS_RESP (0x0B): version=0x0100, codecs=0x03 (16kHz), interaction=0x03, frameSize=134.
+        bridge.simulateControlPacketForTesting(Data([0x0B, 0x01, 0x00, 0x03, 0x03, 0x00, 0x86, 0x00, 0x14]))
+        #expect(bridge.capabilitiesConfirmedForTesting)
+        #expect(!bridge.hasPendingCapabilitiesRetryForTesting)
+        #expect(secondTask.cancelled)
+
+        // Even an already-dequeued timer firing after confirmation must not write again.
+        secondTask.fire(includingCancelled: true)
+        #expect(written == [ATVVProtocol.getCapabilitiesV10])
+    }
+
+    @Test @MainActor func capabilitiesRetryExhaustsAtThreeAttemptsAndDefersWhileWriteInFlight() throws {
+        let scheduler = ControlledTestScheduler()
+        var written: [Data] = []
+        let bridge = BluetoothRemoteBridge(
+            settings: AppSettings(defaults: EphemeralUserDefaults()),
+            delegate: NoopBridgeDelegate(),
+            scheduleCapabilitiesRetry: scheduler.voiceSchedule
+        )
+        defer { bridge.stop() }
+        bridge.testingControlWriteHandler = { data in
+            written.append(data)
+            return true
+        }
+
+        bridge.simulateAwaitingCapabilitiesForTesting()
+        scheduler.runAll()
+        #expect(scheduler.tasks.map(\.delay) == [600, 1200, 2400])
+        #expect(written == Array(repeating: ATVVProtocol.getCapabilitiesV10, count: 3))
+        #expect(!bridge.hasPendingCapabilitiesRetryForTesting)
+
+        // When a control write is already in flight, an attempt defers without double-queuing
+        // while keeping the bounded retry schedule moving forward.
+        let deferredScheduler = ControlledTestScheduler()
+        var deferredWrites: [Data] = []
+        let deferredBridge = BluetoothRemoteBridge(
+            settings: AppSettings(defaults: EphemeralUserDefaults()),
+            delegate: NoopBridgeDelegate(),
+            scheduleCapabilitiesRetry: deferredScheduler.voiceSchedule
+        )
+        defer { deferredBridge.stop() }
+        deferredBridge.testingControlWriteHandler = { data in
+            deferredWrites.append(data)
+            return true
+        }
+
+        deferredBridge.simulateAwaitingCapabilitiesForTesting()
+        #expect(deferredBridge.enqueueUnacknowledgedWriteForTesting(Data([0x0A])))
+        #expect(deferredBridge.hasPendingWriteWorkForTesting)
+
+        deferredScheduler.runNext()
+        #expect(deferredWrites.isEmpty)
+        #expect(deferredScheduler.tasks.map(\.delay) == [600, 1200])
+    }
+
+    @Test @MainActor func capabilitiesRetryCancelsOnSuspendAndPeripheralReset() throws {
+        let scheduler = ControlledTestScheduler()
+        var written: [Data] = []
+        let bridge = BluetoothRemoteBridge(
+            settings: AppSettings(defaults: EphemeralUserDefaults()),
+            delegate: NoopBridgeDelegate(),
+            scheduleCapabilitiesRetry: scheduler.voiceSchedule
+        )
+        defer { bridge.stop() }
+        bridge.testingControlWriteHandler = { data in
+            written.append(data)
+            return true
+        }
+
+        bridge.simulateAwaitingCapabilitiesForTesting()
+        let firstTask = try #require(scheduler.tasks.last)
+        bridge.setSystemSuspended(true, reason: "test_suspend")
+        #expect(firstTask.cancelled)
+        #expect(!bridge.hasPendingCapabilitiesRetryForTesting)
+        firstTask.fire(includingCancelled: true)
+        #expect(written.isEmpty)
+
+        bridge.setSystemSuspended(false, reason: "test_resume")
+        bridge.simulateAwaitingCapabilitiesForTesting()
+        let resetTask = try #require(scheduler.tasks.last)
+        bridge.resetPeripheral()
+        #expect(resetTask.cancelled)
+        #expect(!bridge.hasPendingCapabilitiesRetryForTesting)
+        #expect(bridge.capabilitiesRetryAttempt == 0)
+        resetTask.fire(includingCancelled: true)
+        #expect(written.isEmpty)
+    }
+
+    @Test @MainActor func resumeConnectionCyclePreservesLatchedWakeFailureAndPausedCachedTarget() {
+        var pausedReconnectSchedules = 0
+        let pausedBridge = BluetoothRemoteBridge(
+            settings: AppSettings(defaults: EphemeralUserDefaults()),
+            delegate: NoopBridgeDelegate(),
+            targetIdentifier: UUID(),
+            scheduleReconnect: { _, _ in pausedReconnectSchedules += 1 }
+        )
+        defer { pausedBridge.stop() }
+        pausedBridge.shouldRun = true
+
+        // Drive both wakeRecoveryFailed and cachedTargetFailureCount to their paused/latched states.
+        pausedBridge.recoverVoiceLink(reason: "system_wake")
+        #expect(pausedReconnectSchedules == 1)
+        _ = pausedBridge.nextAutomaticReconnectDelay(
+            bypassCachedTarget: true,
+            failedCachedTargetAttempt: false
+        )
+        #expect(pausedBridge.wakeRecoveryLatch.wakeRecoveryFailed)
+
+        for _ in 0 ..< BluetoothReconnectPolicy.maximumCachedTargetFailures {
+            pausedBridge.simulateDiscoveryFailureReconnectForTesting(
+                bypassCachedTarget: true,
+                currentAttemptUsesCachedTarget: true
+            )
+        }
+        #expect(pausedBridge.cachedTargetFailureCountForTesting == BluetoothReconnectPolicy.maximumCachedTargetFailures)
+        #expect(!pausedBridge.allowsCachedTargetRetrievalForTesting)
+
+        let baselineSchedules = pausedReconnectSchedules
+        pausedBridge.lifecycle = .scanning(1)
+        pausedBridge.setSystemSuspended(true, reason: "test_sleep")
+        pausedBridge.setSystemSuspended(false, reason: "test_wake")
+        pausedBridge.resumeConnectionCycleIfNeeded(reason: "system_did_wake")
+
+        // Resume restarts passive discovery without clearing the latched failure or cached-target pause.
+        #expect(pausedReconnectSchedules == baselineSchedules + 1)
+        #expect(pausedBridge.wakeRecoveryLatch.wakeRecoveryFailed)
+        #expect(pausedBridge.cachedTargetFailureCountForTesting == BluetoothReconnectPolicy.maximumCachedTargetFailures)
+        #expect(!pausedBridge.allowsCachedTargetRetrievalForTesting)
+
+        // Manual reconnect still clears both states immediately.
+        pausedBridge.reconnectNow()
+        #expect(!pausedBridge.wakeRecoveryLatch.wakeRecoveryFailed)
+        #expect(pausedBridge.cachedTargetFailureCountForTesting == 0)
+        #expect(pausedBridge.allowsCachedTargetRetrievalForTesting)
+
+        // When not latched and not paused, resume still resets reconnect backoff as usual.
+        var freshReconnectSchedules = 0
+        let freshBridge = BluetoothRemoteBridge(
+            settings: AppSettings(defaults: EphemeralUserDefaults()),
+            delegate: NoopBridgeDelegate(),
+            targetIdentifier: UUID(),
+            scheduleReconnect: { _, _ in freshReconnectSchedules += 1 }
+        )
+        defer { freshBridge.stop() }
+        freshBridge.simulateDiscoveryFailureReconnectForTesting(
+            bypassCachedTarget: true,
+            currentAttemptUsesCachedTarget: true
+        )
+        #expect(freshBridge.reconnectFailureCountForTesting == 1)
+        #expect(freshBridge.cachedTargetFailureCountForTesting == 1)
+        #expect(!freshBridge.allowsCachedTargetRetrievalForTesting)
+
+        freshBridge.lifecycle = .scanning(1)
+        freshBridge.setSystemSuspended(true, reason: "test_sleep")
+        freshBridge.setSystemSuspended(false, reason: "test_wake")
+        freshBridge.resumeConnectionCycleIfNeeded(reason: "system_did_wake")
+
+        #expect(freshReconnectSchedules == 2)
+        #expect(freshBridge.reconnectFailureCountForTesting == 0)
+        #expect(freshBridge.cachedTargetFailureCountForTesting == 0)
+        #expect(freshBridge.allowsCachedTargetRetrievalForTesting)
+    }
 }

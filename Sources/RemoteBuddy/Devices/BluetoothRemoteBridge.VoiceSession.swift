@@ -283,6 +283,60 @@ extension BluetoothRemoteBridge {
         lifecycle = .awaitingCapabilities(generation)
         state = .discovering
         AppLogger.shared.write("ATVV CAPABILITIES requested name=\(AppLogger.deviceName(peripheral.name ?? "MI RC"))")
+        scheduleCapabilitiesRetry(generation: generation)
+    }
+
+    func scheduleCapabilitiesRetry(generation: UInt64) {
+        capabilitiesRetryWorkItem?.cancel()
+        capabilitiesRetryWorkItem = nil
+        guard let delay = BluetoothCapabilitiesRetryPolicy.nextDelay(afterAttempt: capabilitiesRetryAttempt) else {
+            capabilitiesRetryToken = nil
+            return
+        }
+        let token = UUID()
+        capabilitiesRetryToken = token
+        capabilitiesRetryWorkItem = scheduleCapabilitiesRetryOp(delay) { [weak self] in
+            self?.performCapabilitiesRetry(generation: generation, token: token)
+        }
+    }
+
+    func performCapabilitiesRetry(generation: UInt64, token: UUID) {
+        guard capabilitiesRetryToken == token else { return }
+        capabilitiesRetryToken = nil
+        capabilitiesRetryWorkItem = nil
+        guard shouldRun,
+              !systemSuspension.isSuspended,
+              currentGeneration() == generation,
+              lifecycle == .awaitingCapabilities(generation),
+              !capabilitiesConfirmed
+        else { return }
+        let attempt = capabilitiesRetryAttempt + 1
+        capabilitiesRetryAttempt = attempt
+        if acknowledgedWrites.hasPendingWork || unacknowledgedWrites.hasPendingWork {
+            AppLogger.shared.write(
+                "ATVV CAPABILITIES retry_deferred attempt=\(attempt) reason=write_in_flight"
+            )
+            scheduleCapabilitiesRetry(generation: generation)
+            return
+        }
+        let submission = submitControlWrite(ATVVProtocol.getCapabilitiesV10)
+        if submission.isAccepted {
+            AppLogger.shared.write(
+                "ATVV CAPABILITIES retry attempt=\(attempt) name=\(AppLogger.deviceName(peripheral?.name ?? "MI RC"))"
+            )
+        } else {
+            AppLogger.shared.write(
+                "ATVV CAPABILITIES retry_write_failed attempt=\(attempt) submission=\(submission.logDescription)"
+            )
+        }
+        scheduleCapabilitiesRetry(generation: generation)
+    }
+
+    func cancelCapabilitiesRetry() {
+        capabilitiesRetryToken = nil
+        capabilitiesRetryWorkItem?.cancel()
+        capabilitiesRetryWorkItem = nil
+        capabilitiesRetryAttempt = 0
     }
 
     func handleControl(_ data: Data) {
@@ -327,6 +381,7 @@ extension BluetoothRemoteBridge {
                 return
             }
             capabilitiesConfirmed = true
+            cancelCapabilitiesRetry()
             finishInitializationIfReady(generation: generation)
         case 0x08:
             guard lifecycle.acceptsProtocolData(generation: generation) else { return }
@@ -494,6 +549,7 @@ extension BluetoothRemoteBridge {
         }
         initializationTimeoutWorkItem?.cancel()
         initializationTimeoutWorkItem = nil
+        cancelCapabilitiesRetry()
         reconnectPolicy.reset()
         wakeRecoveryLatch.clearFailureLatch()
         currentAttemptUsesCachedTarget = false
