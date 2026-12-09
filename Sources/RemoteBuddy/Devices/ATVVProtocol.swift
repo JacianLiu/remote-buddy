@@ -14,6 +14,20 @@ enum ATVVProtocol {
     static let getCapabilitiesV10 = Data([0x0A, 0x01, 0x00, 0x00, 0x03, 0x03])
     static let inBandHeaderFrameSize = 134
     static let inBandHeaderLength = 6
+    /// G9N9N `A3 / 26.5` ignores Playback-mode `0C 00` but answers Capture-mode `0C 01`
+    /// within ~70 ms (#370). `0x0110 / 26.2` answers `0C 00` in ~26 ms; the long delay keeps
+    /// a slow link from receiving a second `MIC_OPEN`, which restarts an opening stream.
+    static let captureModeOpenFallbackDelay: TimeInterval = 1.0
+    /// A reason-`0x03` `AUDIO_START` this soon after the `0C 01` fallback answers it rather
+    /// than reporting a physical press (`A3 / 26.5` answers in 40–70 ms).
+    static let hostOpenAnswerWindow: TimeInterval = 0.25
+    /// v1.0 stream id for streams opened by `MIC_OPEN` (spec 4.4, `MIC_CLOSE` / `MIC_EXTEND`).
+    static let hostOpenedStreamID: UInt8 = 0x00
+
+    enum MicrophoneMode: UInt8 {
+        case playback = 0x00
+        case capture = 0x01
+    }
 
     static func inboundControlDiagnostic(_ bytes: [UInt8]) -> String? {
         guard let opcode = bytes.first, opcode != 0x0A else { return nil }
@@ -21,7 +35,7 @@ enum ATVVProtocol {
         let knownLayout = switch opcode {
         case 0x00, 0x04, 0x0C: (1...4).contains(bytes.count)
         case 0x08: bytes.count == 1
-        case 0x0B: (7...9).contains(bytes.count)
+        case 0x0B: (7...10).contains(bytes.count)
         default: false
         }
         guard knownLayout else { return "\(header) payload=unclassified" }
@@ -35,9 +49,9 @@ enum ATVVProtocol {
 
     static func supportsFrameSize(_ size: Int) -> Bool { (1...512).contains(size) }
 
-    static func microphoneOpen(version: UInt16, codec: UInt8) -> Data {
+    static func microphoneOpen(version: UInt16, codec: UInt8, mode: MicrophoneMode = .playback) -> Data {
         if version >= 0x0100 {
-            return Data([0x0C, 0x00])
+            return Data([0x0C, mode.rawValue])
         }
         return Data([0x0C, 0x00, codec])
     }

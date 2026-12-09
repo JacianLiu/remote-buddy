@@ -20,9 +20,11 @@ extension BluetoothRemoteBridge {
             AppLogger.shared.write("ATVV MIC_OPEN host_request_rejected")
             return false
         }
+        let useCaptureMode = prefersCaptureModeMicrophoneOpen
         let submission = submitControlWrite(ATVVProtocol.microphoneOpen(
             version: capabilities.version,
-            codec: capabilities.selectedCodec
+            codec: capabilities.selectedCodec,
+            mode: useCaptureMode ? .capture : .playback
         ))
         guard submission.isAccepted else {
             AppLogger.shared.write("ATVV MIC_OPEN host_request_write_failed submission=\(submission.logDescription)")
@@ -30,8 +32,75 @@ extension BluetoothRemoteBridge {
         }
         cancelledMicrophoneOpenAt = nil
         microphoneOpened = true
-        AppLogger.shared.write("ATVV MIC_OPEN host_request")
+        hostMicrophoneOpenSentAt = nowUptime()
+        hostMicrophoneOpenUsedCaptureMode = useCaptureMode
+        if useCaptureMode {
+            cancelMicrophoneOpenFallback()
+        } else {
+            scheduleCaptureModeMicrophoneOpenFallback()
+        }
+        AppLogger.shared.write("ATVV MIC_OPEN host_request mode=\(useCaptureMode ? "capture" : "playback")")
         return true
+    }
+
+    /// Resends `MIC_OPEN` in Capture mode when the Playback-mode request got no `AUDIO_START`.
+    func scheduleCaptureModeMicrophoneOpenFallback() {
+        cancelMicrophoneOpenFallback()
+        guard candidateFamily == .googleATVV,
+              capabilities.version >= 0x0100,
+              let generation = currentGeneration()
+        else { return }
+        microphoneOpenFallback = scheduleMicrophoneClose(ATVVProtocol.captureModeOpenFallbackDelay) { [weak self] in
+            guard let self,
+                  self.currentGeneration() == generation,
+                  self.microphoneOpened,
+                  !self.streaming,
+                  !self.microphoneClosePending,
+                  !self.systemSuspension.isSuspended
+            else { return }
+            self.microphoneOpenFallback = nil
+            let submission = self.submitControlWrite(ATVVProtocol.microphoneOpen(
+                version: self.capabilities.version,
+                codec: self.capabilities.selectedCodec,
+                mode: .capture
+            ))
+            guard submission.isAccepted else {
+                AppLogger.shared.write(
+                    "ATVV MIC_OPEN capture_mode_fallback_write_failed submission=\(submission.logDescription)"
+                )
+                return
+            }
+            self.hostMicrophoneOpenSentAt = self.nowUptime()
+            self.hostMicrophoneOpenUsedCaptureMode = true
+            AppLogger.shared.write("ATVV MIC_OPEN capture_mode_fallback")
+        }
+    }
+
+    func cancelMicrophoneOpenFallback() {
+        microphoneOpenFallback?.cancel()
+        microphoneOpenFallback = nil
+    }
+
+    /// Whether an incoming `AUDIO_START` answers the latest host `MIC_OPEN`. Playback-mode
+    /// answers report reason `0x00`; the `0C 01` fallback is answered with reason `0x03`
+    /// on `A3 / 26.5`, so after the fallback only the timing identifies it.
+    func isAnswerToHostMicrophoneOpen(interaction: UInt8?) -> Bool {
+        guard let sentAt = hostMicrophoneOpenSentAt else { return false }
+        if interaction == 0x00 { return true }
+        return hostMicrophoneOpenUsedCaptureMode &&
+            nowUptime() - sentAt <= ATVVProtocol.hostOpenAnswerWindow
+    }
+
+    func clearHostMicrophoneOpenRequest() {
+        cancelMicrophoneOpenFallback()
+        hostMicrophoneOpenSentAt = nil
+        hostMicrophoneOpenUsedCaptureMode = false
+    }
+
+    /// Stream id written in `MIC_CLOSE` / `MIC_EXTEND`. `A3 / 26.5` reports a non-zero id for
+    /// host-opened streams but only honours `0x00` for them, as the v1.0 spec defines.
+    var microphoneCommandSessionID: UInt8 {
+        hostOpenedStream ? ATVVProtocol.hostOpenedStreamID : sessionID
     }
 
     @discardableResult
@@ -41,7 +110,7 @@ extension BluetoothRemoteBridge {
               !microphoneClosePending,
               let command = ATVVProtocol.microphoneExtend(
                   version: capabilities.version,
-                  sessionID: sessionID
+                  sessionID: microphoneCommandSessionID
               )
         else {
             AppLogger.shared.write("ATVV MIC_EXTEND rejected session=\(sessionID)")
@@ -64,6 +133,7 @@ extension BluetoothRemoteBridge {
         localMicrophoneCloseRequested = true
         microphoneKeepalive?.cancel()
         microphoneKeepalive = nil
+        cancelMicrophoneOpenFallback()
         let currentSession = sessionID
         let cancelledOpenAt = ATVVSessionGate.cancelledOpenUptime(
             microphoneOpened: microphoneOpened,
@@ -71,7 +141,7 @@ extension BluetoothRemoteBridge {
         )
         let submission = submitControlWrite(ATVVProtocol.microphoneClose(
             version: capabilities.version,
-            sessionID: currentSession
+            sessionID: microphoneCommandSessionID
         ))
         let didWrite = submission.isAccepted
         if didWrite {
@@ -161,6 +231,8 @@ extension BluetoothRemoteBridge {
         let hadVoiceStartNotified = voiceStartNotified
         activeStreamSessionID = nil
         microphoneOpened = false
+        clearHostMicrophoneOpenRequest()
+        hostOpenedStream = false
         audioDecoder.reset()
         if hadVoiceStartNotified {
             voiceStartNotified = false
@@ -200,6 +272,8 @@ extension BluetoothRemoteBridge {
         }
         microphoneOpened = false
         cancelledMicrophoneOpenAt = nil
+        clearHostMicrophoneOpenRequest()
+        hostOpenedStream = false
         sessionID = 0
         activeStreamSessionID = nil
         lastVoiceStartAt = nil
@@ -398,12 +472,20 @@ extension BluetoothRemoteBridge {
             let incomingInteraction: UInt8? = bytes.count >= 2 ? bytes[1] : nil
             let explicitSessionID: UInt8? = bytes.count >= 4 ? bytes[3] : nil
             let receivedSessionID = explicitSessionID ?? sessionID
+            let answersHostOpen = isAnswerToHostMicrophoneOpen(interaction: incomingInteraction)
+            if answersHostOpen {
+                if hostMicrophoneOpenUsedCaptureMode, !prefersCaptureModeMicrophoneOpen {
+                    prefersCaptureModeMicrophoneOpen = true
+                    AppLogger.shared.write("ATVV MIC_OPEN capture_mode_preferred")
+                }
+                clearHostMicrophoneOpenRequest()
+            }
             if ATVVSessionGate.shouldIgnoreStreamAfterCancelledOpen(
                 cancelledAt: cancelledMicrophoneOpenAt
             ) {
                 write(ATVVProtocol.microphoneClose(
                     version: capabilities.version,
-                    sessionID: receivedSessionID
+                    sessionID: answersHostOpen ? ATVVProtocol.hostOpenedStreamID : receivedSessionID
                 ))
                 AppLogger.shared.write(
                     "ATVV STREAM_START ignored_cancelled session=\(receivedSessionID)"
@@ -413,7 +495,7 @@ extension BluetoothRemoteBridge {
             cancelledMicrophoneOpenAt = nil
             if delegate?.bluetoothBridgeShouldStopToggleVoiceOnRemoteAudioStart(
                 self,
-                interaction: incomingInteraction,
+                interaction: answersHostOpen ? 0x00 : incomingInteraction,
                 incomingSessionID: explicitSessionID
             ) == true {
                 let alreadyClosing = delegate?.bluetoothBridgeIsClosingToggleVoice(self) == true
@@ -430,6 +512,7 @@ extension BluetoothRemoteBridge {
                     cancelStreamStopWatchdog()
                 }
                 sessionID = receivedSessionID
+                hostOpenedStream = answersHostOpen
                 if let explicitSessionID { activeStreamSessionID = explicitSessionID }
                 delegate?.bluetoothBridgeDidRequestStopToggleVoice(self)
                 let didClose = requestMicrophoneClose()
@@ -451,8 +534,15 @@ extension BluetoothRemoteBridge {
             }
             let initiatedByPhysicalPress = microphoneOpened || incomingInteraction == 0x03
             sessionID = receivedSessionID
+            hostOpenedStream = answersHostOpen
             if let explicitSessionID { activeStreamSessionID = explicitSessionID }
             startStreaming(initiatedByPhysicalPress: initiatedByPhysicalPress)
+            if answersHostOpen {
+                AppLogger.shared.write(
+                    "ATVV MIC_OPEN answered session=\(receivedSessionID) " +
+                        "interaction=\(incomingInteraction.map { String(format: "0x%02X", $0) } ?? "none")"
+                )
+            }
         case 0x00:
             guard lifecycle.acceptsProtocolData(generation: generation) else { return }
             let stopReason: BluetoothVoiceStopReason = (bytes.count > 1 && bytes[1] == 0x00)
@@ -606,6 +696,8 @@ extension BluetoothRemoteBridge {
 
     func handleRemoteStreamStop(reason: BluetoothVoiceStopReason) {
         recordStreamStop(reason: reason)
+        clearHostMicrophoneOpenRequest()
+        hostOpenedStream = false
         microphoneOpened = false
         microphoneClosePending = false
         microphoneCloseSessionID = nil
