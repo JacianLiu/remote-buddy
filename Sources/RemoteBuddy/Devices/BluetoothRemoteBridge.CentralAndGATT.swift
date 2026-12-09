@@ -72,6 +72,14 @@ final class BluetoothRemotePeripheralDelegateProxy: NSObject, @preconcurrency CB
     }
 }
 
+extension BluetoothCentralRecoveryPolicy {
+    static func unauthorizedEvent(
+        for authorization: CBManagerAuthorization
+    ) -> BluetoothCentralRecoveryEvent {
+        authorization == .allowedAlways ? .transientUnauthorized : .unauthorized
+    }
+}
+
 extension BluetoothRemoteBridge: @preconcurrency CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         guard self.central === central, let generation = centralGeneration else { return }
@@ -96,12 +104,18 @@ extension BluetoothRemoteBridge: @preconcurrency CBCentralManagerDelegate {
             resetPeripheral(reason: .bluetoothPoweredOff)
             state = .bluetoothUnavailable(LocalizedMessage(BluetoothStatusKeys.off))
         case .unauthorized:
+            // On macOS a freshly created manager can report `.unauthorized` for a
+            // brief window after system wake while the app still holds permission.
+            // Retry with a new manager instead of latching a false permission denial.
+            let event = BluetoothCentralRecoveryPolicy.unauthorizedEvent(for: CBManager.authorization)
             applyCentralRecovery(
-                .unauthorized,
+                event,
                 central: central,
                 generation: generation
             )
-            state = .bluetoothUnavailable(LocalizedMessage(BluetoothStatusKeys.permissionDenied))
+            if event == .unauthorized {
+                state = .bluetoothUnavailable(LocalizedMessage(BluetoothStatusKeys.permissionDenied))
+            }
         case .unsupported:
             applyCentralRecovery(
                 .unsupported,
@@ -134,6 +148,9 @@ extension BluetoothRemoteBridge: @preconcurrency CBCentralManagerDelegate {
             event: event,
             shouldRun: shouldRun
         )
+        if event == .poweredOn {
+            transientUnauthorizedRetryCount = 0
+        }
         if transition.shouldCancelScheduledReconnect {
             reconnectWorkItem?.cancel()
             reconnectWorkItem = nil
@@ -158,6 +175,9 @@ extension BluetoothRemoteBridge: @preconcurrency CBCentralManagerDelegate {
             self.central = nil
             centralGeneration = nil
             lifecycle = .stopped
+            if transition.shouldRetryTransientUnauthorized {
+                scheduleTransientUnauthorizedRetry()
+            }
             return
         }
         guard !systemSuspension.isSuspended else {

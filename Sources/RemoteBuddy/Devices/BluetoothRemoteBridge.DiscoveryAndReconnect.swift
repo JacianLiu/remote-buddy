@@ -92,6 +92,7 @@ extension BluetoothRemoteBridge {
         central = manager
         centralGeneration = generation
         if manager.state == .poweredOn {
+            transientUnauthorizedRetryCount = 0
             discoverOrScan(using: manager, generation: generation)
         }
     }
@@ -448,6 +449,54 @@ extension BluetoothRemoteBridge {
             return
         }
         finishAttempt(reconnectAfter: delay)
+    }
+
+    /// Rebuild the central after a transient wake-time `.unauthorized` report.
+    /// Uses a short fixed backoff separate from `reconnectPolicy` so a stale
+    /// manager state cannot consume the normal reconnect budget or latch the
+    /// wake-recovery failure flag.
+    func scheduleTransientUnauthorizedRetry() {
+        guard shouldRun else { return }
+        guard !systemSuspension.isSuspended else {
+            systemSuspension.markConnectionCycleNeeded()
+            return
+        }
+        guard transientUnauthorizedRetryCount < Self.maximumTransientUnauthorizedRetries else {
+            AppLogger.shared.write(
+                "BLE CENTRAL transient_unauthorized exhausted " +
+                    "count=\(transientUnauthorizedRetryCount)"
+            )
+            state = .bluetoothUnavailable(LocalizedMessage(BluetoothStatusKeys.permissionDenied))
+            return
+        }
+
+        transientUnauthorizedRetryCount += 1
+        let attempt = transientUnauthorizedRetryCount
+        // 0.15s / 0.3s / 0.6s / 1.2s (~2.25s total): enough for CoreBluetooth/TCC to settle after wake while
+        // still near-instant from the user's perspective.
+        let delay = 0.15 * pow(2, Double(attempt - 1))
+        reconnectWorkItem?.cancel()
+        publishReconnectingState()
+        weak var scheduledWork: DispatchWorkItem?
+        let work = DispatchWorkItem { [weak self] in
+            guard let self,
+                  self.shouldRun,
+                  !self.systemSuspension.isSuspended,
+                  self.lifecycle == .stopped,
+                  self.central == nil,
+                  let scheduledWork,
+                  self.reconnectWorkItem === scheduledWork
+            else { return }
+            self.reconnectWorkItem = nil
+            self.startFreshConnectionCycle()
+        }
+        scheduledWork = work
+        reconnectWorkItem = work
+        AppLogger.shared.write(
+            "BLE CENTRAL transient_unauthorized retry attempt=\(attempt) " +
+                "delay_ms=\(Int((delay * 1_000).rounded()))"
+        )
+        scheduleReconnect(delay, work)
     }
 
     func nextAutomaticReconnectDelay(

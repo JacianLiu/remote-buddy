@@ -88,6 +88,7 @@ final class BluetoothRemoteBridge: NSObject {
         selectedCodec: 0x02,
         sampleRate: 16_000
     )
+    static let maximumTransientUnauthorizedRetries = 4
 
     let settings: AppSettings
     let enabledFamilies: Set<RemoteProtocolFamily>
@@ -148,6 +149,7 @@ final class BluetoothRemoteBridge: NSObject {
     var modelFormatResolved = false
     var requestedReconnectDelay: TimeInterval?
     var reconnectPolicy = BluetoothReconnectPolicy()
+    var transientUnauthorizedRetryCount = 0
     var wakeRecoveryLatch = BluetoothWakeRecoveryPolicy.WakeRecoveryLatch()
     var currentAttemptUsesCachedTarget = false
     var generationCounter: UInt64 = 0
@@ -446,6 +448,7 @@ final class BluetoothRemoteBridge: NSObject {
         wakeRecoveryLatch.clearFailureLatch()
         reconnectWorkItem?.cancel()
         reconnectPolicy.reset()
+        transientUnauthorizedRetryCount = 0
         guard !systemSuspension.isSuspended else {
             systemSuspension.markConnectionCycleNeeded()
             AppLogger.shared.write(
@@ -462,6 +465,7 @@ final class BluetoothRemoteBridge: NSObject {
         reconnectWorkItem?.cancel()
         stopBatteryPolling(reason: "bridge_stopped")
         reconnectPolicy.reset()
+        transientUnauthorizedRetryCount = 0
         stopScan()
         closeMicrophoneIfNeeded()
         resetSession(reason: .bridgeStopped)
@@ -488,6 +492,7 @@ final class BluetoothRemoteBridge: NSObject {
         _ = systemSuspension.consumeConnectionCycleNeeded()
         reconnectWorkItem?.cancel()
         reconnectPolicy.reset()
+        transientUnauthorizedRetryCount = 0
         stopScan()
         if let central, let peripheral, peripheral.state != .disconnected {
             requestedReconnectDelay = 0.1

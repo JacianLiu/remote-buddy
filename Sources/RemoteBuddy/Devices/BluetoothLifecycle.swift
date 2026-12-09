@@ -393,6 +393,10 @@ enum BluetoothCentralRecoveryEvent {
     case poweredOff
     case resetting
     case unauthorized
+    /// macOS can briefly report `.unauthorized` right after a system wake even when
+    /// the app still holds Bluetooth permission. Treat it as a transient failure of
+    /// the freshly created manager instead of a real permission revocation.
+    case transientUnauthorized
     case unsupported
 }
 
@@ -470,6 +474,25 @@ struct BluetoothCentralRecoveryTransition: Equatable {
     let shouldStartFreshConnectionCycle: Bool
     let shouldReleaseCentral: Bool
     let shouldResetReconnectPolicy: Bool
+    let shouldRetryTransientUnauthorized: Bool
+
+    init(
+        phase: BluetoothLifecyclePhase,
+        shouldCancelScheduledReconnect: Bool,
+        shouldDiscover: Bool,
+        shouldStartFreshConnectionCycle: Bool,
+        shouldReleaseCentral: Bool,
+        shouldResetReconnectPolicy: Bool,
+        shouldRetryTransientUnauthorized: Bool = false
+    ) {
+        self.phase = phase
+        self.shouldCancelScheduledReconnect = shouldCancelScheduledReconnect
+        self.shouldDiscover = shouldDiscover
+        self.shouldStartFreshConnectionCycle = shouldStartFreshConnectionCycle
+        self.shouldReleaseCentral = shouldReleaseCentral
+        self.shouldResetReconnectPolicy = shouldResetReconnectPolicy
+        self.shouldRetryTransientUnauthorized = shouldRetryTransientUnauthorized
+    }
 }
 
 enum BluetoothCentralRecoveryPolicy {
@@ -522,6 +545,20 @@ enum BluetoothCentralRecoveryPolicy {
                 shouldStartFreshConnectionCycle: requiresFreshConnectionCycle,
                 shouldReleaseCentral: false,
                 shouldResetReconnectPolicy: requiresFreshConnectionCycle
+            )
+        case .transientUnauthorized:
+            // Release the manager that reported the stale unauthorized state, then let
+            // the caller rebuild it after a short delay. Cancelling the current attempt
+            // without scheduling another one would strand the bridge in `.stopped`
+            // until the user taps "Reconnect" manually.
+            return BluetoothCentralRecoveryTransition(
+                phase: .stopped,
+                shouldCancelScheduledReconnect: true,
+                shouldDiscover: false,
+                shouldStartFreshConnectionCycle: false,
+                shouldReleaseCentral: true,
+                shouldResetReconnectPolicy: false,
+                shouldRetryTransientUnauthorized: shouldRun
             )
         case .unauthorized, .unsupported:
             return BluetoothCentralRecoveryTransition(

@@ -1,3 +1,4 @@
+import CoreBluetooth
 import Foundation
 import Testing
 @testable import RemoteBuddy
@@ -1521,5 +1522,171 @@ struct BluetoothLifecycleTests {
         #expect(onlineSetCalls == 0)
         #expect(offlineSetCalls == 1)
         #expect(offlineMappings == [originalOfflineMapping])
+    }
+
+    @Test func transientUnauthorizedReleasesCentralWithoutLatchingRealPermissionDenial() {
+        let generation: UInt64 = 21
+        let transition = BluetoothCentralRecoveryPolicy.transition(
+            from: .scanning(generation),
+            generation: generation,
+            event: .transientUnauthorized,
+            shouldRun: true
+        )
+
+        #expect(transition == BluetoothCentralRecoveryTransition(
+            phase: .stopped,
+            shouldCancelScheduledReconnect: true,
+            shouldDiscover: false,
+            shouldStartFreshConnectionCycle: false,
+            shouldReleaseCentral: true,
+            shouldResetReconnectPolicy: false,
+            shouldRetryTransientUnauthorized: true
+        ))
+
+        let stoppedTransition = BluetoothCentralRecoveryPolicy.transition(
+            from: .scanning(generation),
+            generation: generation,
+            event: .transientUnauthorized,
+            shouldRun: false
+        )
+        #expect(!stoppedTransition.shouldRetryTransientUnauthorized)
+    }
+
+    @Test func realUnauthorizedStillLatchesPermissionDenial() {
+        let generation: UInt64 = 21
+        let transition = BluetoothCentralRecoveryPolicy.transition(
+            from: .ready(generation),
+            generation: generation,
+            event: .unauthorized,
+            shouldRun: true
+        )
+
+        #expect(transition.shouldReleaseCentral)
+        #expect(transition.phase == .stopped)
+        #expect(!transition.shouldRetryTransientUnauthorized)
+    }
+
+    @Test func unauthorizedClassificationDependsOnCBManagerAuthorization() {
+        #expect(
+            BluetoothCentralRecoveryPolicy.unauthorizedEvent(for: .allowedAlways)
+                == .transientUnauthorized
+        )
+        #expect(
+            BluetoothCentralRecoveryPolicy.unauthorizedEvent(for: .denied)
+                == .unauthorized
+        )
+        #expect(
+            BluetoothCentralRecoveryPolicy.unauthorizedEvent(for: .restricted)
+                == .unauthorized
+        )
+        #expect(
+            BluetoothCentralRecoveryPolicy.unauthorizedEvent(for: .notDetermined)
+                == .unauthorized
+        )
+    }
+
+    @Test @MainActor func transientUnauthorizedSchedulesBoundedRetriesAndRestoresState() throws {
+        final class DummyDelegate: BluetoothRemoteBridgeDelegate {
+            func bluetoothBridge(_ bridge: BluetoothRemoteBridge, didChange state: BluetoothBridgeState) {}
+            func bluetoothBridgeDidStartVoice(_ bridge: BluetoothRemoteBridge) {}
+            func bluetoothBridgeDidStopVoice(_ bridge: BluetoothRemoteBridge) {}
+            func bluetoothBridge(_ bridge: BluetoothRemoteBridge, didDecode samples: [Int16]) {}
+            func bluetoothBridge(_ bridge: BluetoothRemoteBridge, didUpdateBatteryLevel level: Int?) {}
+            func bluetoothBridge(_ bridge: BluetoothRemoteBridge, didIdentifyRemoteModel model: RemoteModel) {}
+            func bluetoothBridge(_ bridge: BluetoothRemoteBridge, didUpdatePowerState state: RemotePowerState?) {}
+            func bluetoothBridgeDeviceNameDidChange(_ bridge: BluetoothRemoteBridge) {}
+        }
+
+        var scheduledDelays: [TimeInterval] = []
+        var executedWork: [DispatchWorkItem] = []
+        let bridge = BluetoothRemoteBridge(
+            settings: AppSettings(defaults: EphemeralUserDefaults()),
+            delegate: DummyDelegate(),
+            targetIdentifier: UUID(),
+            scheduleReconnect: { delay, work in
+                scheduledDelays.append(delay)
+                executedWork.append(work)
+            }
+        )
+        bridge.shouldRun = true
+        bridge.wakeRecoveryLatch.noteRecoveryStarted(reason: "system_wake")
+
+        // Four retries with short exponential backoff (~2.25s window), each leaving a
+        // fresh central-creation work item pending.
+        for expectedDelay in [0.15, 0.3, 0.6, 1.2] {
+            bridge.scheduleTransientUnauthorizedRetry()
+            #expect(bridge.lifecycle == .stopped)
+            #expect(bridge.state == .reconnecting)
+            #expect(!bridge.wakeRecoveryLatch.wakeRecoveryFailed)
+            #expect(scheduledDelays.last == expectedDelay)
+            #expect(scheduledDelays.count == Int(bridge.transientUnauthorizedRetryCount))
+        }
+        #expect(scheduledDelays.count == 4)
+        #expect(executedWork.count == 4)
+
+        // After the budget is spent the bridge surfaces a real permission denial
+        // instead of retrying forever.
+        bridge.scheduleTransientUnauthorizedRetry()
+        #expect(scheduledDelays.count == 4)
+        #expect(bridge.transientUnauthorizedRetryCount == 4)
+        #expect(bridge.state == .bluetoothUnavailable(LocalizedMessage(BluetoothStatusKeys.permissionDenied)))
+        #expect(!bridge.wakeRecoveryLatch.wakeRecoveryFailed)
+
+        // Reaching poweredOn confirms permission desync recovered even before didConnect.
+        bridge.lifecycle = .scanning(1)
+        _ = bridge.applyCentralRecoveryTransition(.poweredOn, generation: 1)
+        #expect(bridge.transientUnauthorizedRetryCount == 0)
+
+        // Superseded retry callback must be ignored even while lifecycle remains .stopped.
+        bridge.lifecycle = .stopped
+        bridge.scheduleTransientUnauthorizedRetry()
+        #expect(bridge.transientUnauthorizedRetryCount == 1)
+        let supersededWork = try #require(executedWork.last)
+        let replacement = DispatchWorkItem {}
+        bridge.reconnectWorkItem = replacement
+        supersededWork.perform()
+        #expect(bridge.lifecycle == .stopped)
+        #expect(bridge.central == nil)
+        #expect(bridge.reconnectWorkItem === replacement)
+
+        // Stale retry callback must be ignored once lifecycle is no longer stopped.
+        bridge.scheduleTransientUnauthorizedRetry()
+        #expect(bridge.transientUnauthorizedRetryCount == 2)
+        bridge.lifecycle = .scanning(2)
+        executedWork.last?.perform()
+        #expect(bridge.lifecycle == .scanning(2))
+        #expect(bridge.central == nil)
+
+        // A manual reconnect clears the budget so the next wake can retry again.
+        bridge.reconnectNow()
+        #expect(bridge.transientUnauthorizedRetryCount == 0)
+    }
+
+    @Test @MainActor func transientUnauthorizedSkipsRetryWhileSystemSuspended() throws {
+        final class DummyDelegate: BluetoothRemoteBridgeDelegate {
+            func bluetoothBridge(_ bridge: BluetoothRemoteBridge, didChange state: BluetoothBridgeState) {}
+            func bluetoothBridgeDidStartVoice(_ bridge: BluetoothRemoteBridge) {}
+            func bluetoothBridgeDidStopVoice(_ bridge: BluetoothRemoteBridge) {}
+            func bluetoothBridge(_ bridge: BluetoothRemoteBridge, didDecode samples: [Int16]) {}
+            func bluetoothBridge(_ bridge: BluetoothRemoteBridge, didUpdateBatteryLevel level: Int?) {}
+            func bluetoothBridge(_ bridge: BluetoothRemoteBridge, didIdentifyRemoteModel model: RemoteModel) {}
+            func bluetoothBridge(_ bridge: BluetoothRemoteBridge, didUpdatePowerState state: RemotePowerState?) {}
+            func bluetoothBridgeDeviceNameDidChange(_ bridge: BluetoothRemoteBridge) {}
+        }
+
+        var scheduled = 0
+        let bridge = BluetoothRemoteBridge(
+            settings: AppSettings(defaults: EphemeralUserDefaults()),
+            delegate: DummyDelegate(),
+            targetIdentifier: UUID(),
+            scheduleReconnect: { _, _ in scheduled += 1 }
+        )
+        bridge.shouldRun = true
+        _ = bridge.systemSuspension.suspend(phase: .scanning(1))
+
+        bridge.scheduleTransientUnauthorizedRetry()
+        #expect(scheduled == 0)
+        #expect(bridge.transientUnauthorizedRetryCount == 0)
+        #expect(bridge.systemSuspension.connectionCycleNeeded)
     }
 }
