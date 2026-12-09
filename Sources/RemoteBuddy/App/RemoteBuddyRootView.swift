@@ -49,6 +49,7 @@ struct RemoteBuddyRootView: View {
             version: completedUpdateVersion,
             contentLeadingInset: settings.isOnboardingComplete ? SettingsPageBehavior.contentLeadingInset : 0
         ))
+        .preferredColorScheme(settings.appearanceMode.preferredColorScheme)
         .onAppear {
             startRuntimeIfRequired(for: settings.onboardingStep)
         }

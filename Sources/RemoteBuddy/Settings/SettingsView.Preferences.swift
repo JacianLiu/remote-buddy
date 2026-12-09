@@ -317,6 +317,25 @@ private struct GeneralPreferencesSectionsView: View {
 
             SettingsTitledSection(title: localization.text("settings.general.display_group")) {
                 VStack(spacing: 0) {
+                    preferenceRow(
+                        symbol: "paintbrush",
+                        titleKey: "about.preferences.appearance",
+                        detailKey: "about.preferences.appearance_help"
+                    ) {
+                        Picker(
+                            localization.text("about.preferences.appearance"),
+                            selection: $settings.appearanceMode
+                        ) {
+                            ForEach(AppAppearanceMode.allCases) { mode in
+                                Text(localization.text(mode.titleKey)).tag(mode)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 300)
+                        .accessibilityIdentifier("general-appearance-mode-picker")
+                    }
+                    Divider()
                     preferenceRow(symbol: "dock.rectangle", titleKey: "about.preferences.show_dock_icon", detailKey: "about.preferences.show_dock_icon_help") {
                         Toggle("", isOn: Binding(
                             get: { settings.showDockIcon },

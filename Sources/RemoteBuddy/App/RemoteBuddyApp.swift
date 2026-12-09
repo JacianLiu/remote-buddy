@@ -94,6 +94,7 @@ enum RemoteBuddyApp {
         let application = NSApplication.shared
         let delegate = RemoteBuddyAppDelegate()
         application.delegate = delegate
+        application.appearance = delegate.model.settings.appearanceMode.appKitAppearance
         application.setActivationPolicy(delegate.activationPolicy)
         withExtendedLifetime(instanceLock) {
             withExtendedLifetime(delegate) {
@@ -166,8 +167,10 @@ final class RemoteBuddyAppDelegate: NSObject, NSApplicationDelegate, NSMenuDeleg
             "APP LAUNCH os=\(FirstUseDiagnosticSnapshot.systemVersion) " +
                 "arch=\(FirstUseDiagnosticSnapshot.architecture) " +
                 "language=\(model.settings.applicationLanguage.rawValue) " +
+                "appearance=\(model.settings.appearanceMode.rawValue) " +
                 "audio=\(audioKind) voice_tool=\(model.settings.onboardingVoiceTool.rawValue)"
         )
+        applyAppearanceMode(model.settings.appearanceMode)
         let currentBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         let completedUpdate = model.settings.recordLaunchAndDetectCompletedUpdate(
             currentBuild: currentBuild,
@@ -186,6 +189,7 @@ final class RemoteBuddyAppDelegate: NSObject, NSApplicationDelegate, NSMenuDeleg
             source: "launch"
         )
         observeModel()
+        observeAppearance()
         observeLocalization()
         ActionFeedbackCenter.shared.configureStandardActions(
             openSystemSettings: { [weak self] in
@@ -367,6 +371,22 @@ final class RemoteBuddyAppDelegate: NSObject, NSApplicationDelegate, NSMenuDeleg
                 self?.presentUnavailableVoiceToolAlertIfNeeded()
             }
             .store(in: &subscriptions)
+    }
+
+    private func observeAppearance() {
+        model.settings.$appearanceMode
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] mode in
+                self?.applyAppearanceMode(mode)
+            }
+            .store(in: &subscriptions)
+    }
+
+    private func applyAppearanceMode(_ mode: AppAppearanceMode) {
+        let appearance = mode.appKitAppearance
+        NSApp.appearance = appearance
+        settingsWindowController?.window?.appearance = appearance
     }
 
     private func observeLocalization() {

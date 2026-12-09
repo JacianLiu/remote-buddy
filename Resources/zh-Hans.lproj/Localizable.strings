@@ -530,6 +530,11 @@
 "about.page.subtitle" = "查看版本、更新、语言和应用显示选项";
 "about.app.description" = "让遥控器成为你的语音输入助手，轻松说话打字，一键操作常用功能。";
 "about.app_support.title" = "应用与支持";
+"about.preferences.appearance" = "外观模式";
+"about.preferences.appearance_help" = "选择遥控搭子跟随系统外观，或始终使用浅色 / 深色模式。";
+"about.preferences.appearance.system" = "跟随系统";
+"about.preferences.appearance.light" = "浅色";
+"about.preferences.appearance.dark" = "深色";
 "about.preferences.show_dock_icon" = "在 Dock 中显示应用图标";
 "about.preferences.show_dock_icon_help" = "关闭后仍可通过菜单栏图标打开遥控搭子。";
 "about.preferences.show_status_bar_icon" = "在菜单栏中显示应用图标";

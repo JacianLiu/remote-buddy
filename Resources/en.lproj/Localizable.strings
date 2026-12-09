@@ -530,6 +530,11 @@
 "about.page.subtitle" = "View version, updates, language, and app display options";
 "about.app.description" = "Turn your remote into a voice typing buddy. Speak instead of typing, and keep everyday actions a button away.";
 "about.app_support.title" = "App & Support";
+"about.preferences.appearance" = "Appearance";
+"about.preferences.appearance_help" = "Choose whether Remote Buddy follows macOS appearance or stays in Light or Dark mode.";
+"about.preferences.appearance.system" = "System";
+"about.preferences.appearance.light" = "Light";
+"about.preferences.appearance.dark" = "Dark";
 "about.preferences.show_dock_icon" = "Show app icon in the Dock";
 "about.preferences.show_dock_icon_help" = "When hidden, Remote Buddy remains available from the menu bar.";
 "about.preferences.show_status_bar_icon" = "Show app icon in the menu bar";
