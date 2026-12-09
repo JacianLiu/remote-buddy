@@ -381,10 +381,29 @@ struct BluetoothReconnectPolicy {
         return allowed
     }
 
+    var isCachedTargetPaused: Bool {
+        cachedTargetFailureCount >= Self.maximumCachedTargetFailures
+    }
+
     mutating func reset() {
         consecutiveFailureCount = 0
         cachedTargetFailureCount = 0
         allowsCachedTargetRetrieval = true
+    }
+}
+
+enum BluetoothCapabilitiesRetryPolicy {
+    /// Relative delays (seconds) between bounded in-place `GET_CAPS` retries after
+    /// the initial write (+0.6s, +1.8s, +4.2s). The 8s initialization timeout starts
+    /// at GATT connect and remains the overall cap, so later retries only fire if
+    /// service discovery and subscription leave enough remaining budget.
+    static let retryDelays: [TimeInterval] = [0.6, 1.2, 2.4]
+    static let deferredRetryDelay: TimeInterval = 0.5
+    static let maximumDeferrals = 3
+
+    static func nextDelay(afterAttempt attempt: Int) -> TimeInterval? {
+        guard retryDelays.indices.contains(attempt) else { return nil }
+        return retryDelays[attempt]
     }
 }
 
@@ -401,39 +420,6 @@ enum BluetoothCentralRecoveryEvent {
 }
 
 enum BluetoothWakeRecoveryPolicy {
-    /// Tracks single-shot system-wake recovery attempts and latches failures so
-    /// repeated sleep/wake cycles do not keep initiating BLE handshakes while a
-    /// peripheral remains unreachable.
-    struct WakeRecoveryLatch: Equatable {
-        private(set) var wakeRecoveryInFlight = false
-        private(set) var wakeRecoveryFailed = false
-
-        func shouldAllowRecovery(reason: String) -> Bool {
-            guard reason == "system_wake" else { return true }
-            return !wakeRecoveryFailed
-        }
-
-        mutating func noteRecoveryStarted(reason: String) {
-            if reason == "system_wake" {
-                wakeRecoveryInFlight = true
-            } else {
-                clearFailureLatch()
-            }
-        }
-
-        mutating func noteAttemptFailedIfWakeInFlight() -> Bool {
-            guard wakeRecoveryInFlight else { return false }
-            wakeRecoveryInFlight = false
-            wakeRecoveryFailed = true
-            return true
-        }
-
-        mutating func clearFailureLatch() {
-            wakeRecoveryInFlight = false
-            wakeRecoveryFailed = false
-        }
-    }
-
     /// Returns whether wake handling should force a fresh Bluetooth voice-link recovery cycle.
     static func shouldForceReconnect(
         event: SystemAudioLifecycleEvent,

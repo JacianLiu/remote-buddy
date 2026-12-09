@@ -25,7 +25,6 @@ extension BluetoothRemoteBridge {
 
     /// Called only for activity routed to this saved remote's HID profile.
     func recoverAfterRemoteActivity(reason: String) {
-        wakeRecoveryLatch.clearFailureLatch()
         guard canRecoverRemoteWake, central?.state == .poweredOn else { return }
         AppLogger.shared.write("BLE WAKE RECOVERY trigger=\(reason) phase=\(lifecycle) result=retry_now")
         remoteWakeStartedAt = ProcessInfo.processInfo.systemUptime
@@ -50,7 +49,6 @@ extension BluetoothRemoteBridge {
             return
         }
         AppLogger.shared.write("BLE WAKE RECOVERY trigger=\(reason) phase=\(lifecycle) result=system_connected")
-        wakeRecoveryLatch.clearFailureLatch()
         remoteWakeStartedAt = ProcessInfo.processInfo.systemUptime
         reconnectPolicy.reset()
         startFreshConnectionCycle()
@@ -195,8 +193,7 @@ extension BluetoothRemoteBridge {
         )
     }
 
-    /// Evaluates candidate admission and updates remote family flags without resetting
-    /// the wake recovery latch so cached-target hits preserve failure tracking until ready.
+    /// Evaluates candidate admission and updates remote family flags.
     @discardableResult
     func admitCandidate(
         identifier: UUID,
@@ -340,6 +337,7 @@ extension BluetoothRemoteBridge {
         connectionTimeoutWorkItem = nil
         initializationTimeoutWorkItem?.cancel()
         initializationTimeoutWorkItem = nil
+        cancelCapabilitiesRetry()
         capabilitiesRequested = false
         capabilitiesConfirmed = false
         modelFormatResolved = false
@@ -453,8 +451,7 @@ extension BluetoothRemoteBridge {
 
     /// Rebuild the central after a transient wake-time `.unauthorized` report.
     /// Uses a short fixed backoff separate from `reconnectPolicy` so a stale
-    /// manager state cannot consume the normal reconnect budget or latch the
-    /// wake-recovery failure flag.
+    /// manager state cannot consume the normal reconnect budget.
     func scheduleTransientUnauthorizedRetry() {
         guard shouldRun else { return }
         guard !systemSuspension.isSuspended else {
@@ -503,9 +500,6 @@ extension BluetoothRemoteBridge {
         bypassCachedTarget: Bool,
         failedCachedTargetAttempt: Bool
     ) -> TimeInterval {
-        if wakeRecoveryLatch.noteAttemptFailedIfWakeInFlight() {
-            AppLogger.shared.write("BLE WAKE RECOVERY latched reason=reconnect_failure")
-        }
         let delay = reconnectPolicy.nextAutomaticDelay(
             bypassCachedTarget: bypassCachedTarget,
             failedCachedTargetAttempt: failedCachedTargetAttempt,
@@ -513,8 +507,7 @@ extension BluetoothRemoteBridge {
         )
         let cachedIdentifierBypassed = targetIdentifier != nil &&
             !reconnectPolicy.allowsCachedTargetRetrieval
-        let cachedPaused = targetIdentifier != nil &&
-            reconnectPolicy.cachedTargetFailureCount >= BluetoothReconnectPolicy.maximumCachedTargetFailures
+        let cachedPaused = targetIdentifier != nil && reconnectPolicy.isCachedTargetPaused
         AppLogger.shared.write(
             "BLE RECONNECT scheduled failure_count=\(reconnectPolicy.consecutiveFailureCount) " +
                 "delay_ms=\(Int((delay * 1_000).rounded())) " +
