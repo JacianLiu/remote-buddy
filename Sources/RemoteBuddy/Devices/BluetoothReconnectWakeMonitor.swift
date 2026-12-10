@@ -32,7 +32,7 @@ final class BluetoothReconnectWakeMonitor {
 enum BluetoothReconnectWakePolicy {
     /// Short settle delay after spotting a newly system-connected remote before attaching our own
     /// CoreBluetooth session, giving macOS `BTLEServer` time to finish SMP encryption on the ACL link.
-    static let systemConnectedSettleDelay: TimeInterval = 0.5
+    static let systemConnectedSettleDelay: TimeInterval = 0.8
 
     static func canRecover(phase: BluetoothLifecyclePhase, shouldRun: Bool, suspended: Bool) -> Bool {
         guard shouldRun, !suspended else { return false }

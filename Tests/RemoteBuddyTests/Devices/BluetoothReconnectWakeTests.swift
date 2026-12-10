@@ -112,26 +112,32 @@ struct BluetoothReconnectWakeTests {
     @Test func systemConnectedWakeGateSuppressesPersistentLinkUntilDisappearanceOrReset() {
         var gate = BluetoothSystemConnectedWakeGate()
         #expect(!gate.awaitingDisappearance)
-        #expect(gate.observeSystemConnected(true))
+        let initial = gate.observeSystemConnected(true)
+        #expect(initial)
 
         // After an unready connection/GATT failure, a persistently held BTLEServer link
         // must not retrigger immediate wake recovery on every 2s poll.
         gate.recordUnreadyFailure()
         #expect(gate.awaitingDisappearance)
-        #expect(!gate.observeSystemConnected(true))
-        #expect(!gate.observeSystemConnected(true))
+        let suppressed1 = gate.observeSystemConnected(true)
+        #expect(!suppressed1)
+        let suppressed2 = gate.observeSystemConnected(true)
+        #expect(!suppressed2)
 
         // Once the remote disappears from system-connected peripherals, the next rising edge recovers.
-        #expect(!gate.observeSystemConnected(false))
+        let disappeared = gate.observeSystemConnected(false)
+        #expect(!disappeared)
         #expect(!gate.awaitingDisappearance)
-        #expect(gate.observeSystemConnected(true))
+        let recovered = gate.observeSystemConnected(true)
+        #expect(recovered)
 
         // Explicit reset (ready, manual reconnect, HID activity, Bluetooth power-on) clears suppression.
         gate.recordUnreadyFailure()
         #expect(gate.awaitingDisappearance)
         gate.reset()
         #expect(!gate.awaitingDisappearance)
-        #expect(gate.observeSystemConnected(true))
+        let afterReset = gate.observeSystemConnected(true)
+        #expect(afterReset)
     }
 
     @Test func ordinaryDiscoverySettlePolicyAppliesOnlyToUnsettledSystemConnectedReconnects() {
@@ -161,7 +167,7 @@ struct BluetoothReconnectWakeTests {
         var scheduled: [(delay: TimeInterval, work: DispatchWorkItem)] = []
         let bridge = BluetoothRemoteBridge(
             settings: AppSettings(defaults: EphemeralUserDefaults()),
-            delegate: NoopBridgeDelegate(),
+            delegate: BluetoothLifecycleTests.NoopBridgeDelegate(),
             targetIdentifier: UUID(),
             scheduleReconnect: { delay, work in scheduled.append((delay, work)) }
         )
@@ -184,7 +190,7 @@ struct BluetoothReconnectWakeTests {
         #expect(scheduled.count == schedulesAfterReadyDrop + 1)
         let firstWake = try #require(scheduled.last)
         #expect(firstWake.delay == BluetoothReconnectWakePolicy.systemConnectedSettleDelay)
-        // Backoff is NOT reset before the 500ms settle work actually fires.
+        // Backoff is NOT reset before the 800ms settle work actually fires.
         #expect(bridge.reconnectFailureCountForTesting == 1)
 
         // If the settle work is superseded by suspension, executing it must be a no-op and preserve backoff.
@@ -202,12 +208,12 @@ struct BluetoothReconnectWakeTests {
         liveWake.work.perform()
         #expect(bridge.reconnectFailureCountForTesting == 0)
         #expect(bridge.generationCounter == generationBeforeWake + 1)
-        #expect(bridge.lifecycle == .scanning(bridge.generationCounter))
+        #expect(bridge.lifecycle == BluetoothLifecyclePhase.scanning(bridge.generationCounter))
 
         // 2. Failing during an unready phase arms the edge gate so persistent BTLEServer links
         //    cannot wipe out backoff or bypassCachedTarget every 2 seconds.
         bridge.generationCounter &+= 1
-        bridge.lifecycle = .discovering(bridge.generationCounter)
+        bridge.lifecycle = BluetoothLifecyclePhase.discovering(bridge.generationCounter)
         bridge.simulateDiscoveryFailureReconnectForTesting(
             bypassCachedTarget: true,
             currentAttemptUsesCachedTarget: false
@@ -229,7 +235,7 @@ struct BluetoothReconnectWakeTests {
         let staleGenerationWake = try #require(scheduled.last)
         #expect(staleGenerationWake.delay == BluetoothReconnectWakePolicy.systemConnectedSettleDelay)
         bridge.generationCounter &+= 1
-        bridge.lifecycle = .waitingReconnect(bridge.generationCounter)
+        bridge.lifecycle = BluetoothLifecyclePhase.waitingReconnect(bridge.generationCounter)
         let generationAfterBump = bridge.generationCounter
         staleGenerationWake.work.perform()
         #expect(bridge.reconnectFailureCountForTesting == 1)
@@ -237,7 +243,7 @@ struct BluetoothReconnectWakeTests {
 
         // 4. Manual reconnect always clears suppression immediately.
         bridge.generationCounter &+= 1
-        bridge.lifecycle = .discovering(bridge.generationCounter)
+        bridge.lifecycle = BluetoothLifecyclePhase.discovering(bridge.generationCounter)
         bridge.handleDisconnect(error: unexpectedError)
         #expect(bridge.isSystemConnectedWakeSuppressedForTesting)
         bridge.reconnectNow()
@@ -255,7 +261,7 @@ struct BluetoothReconnectWakeTests {
         var scheduled: [(delay: TimeInterval, work: DispatchWorkItem)] = []
         let bridge = BluetoothRemoteBridge(
             settings: AppSettings(defaults: EphemeralUserDefaults()),
-            delegate: NoopBridgeDelegate(),
+            delegate: BluetoothLifecycleTests.NoopBridgeDelegate(),
             targetIdentifier: targetID,
             scheduleReconnect: { delay, work in scheduled.append((delay, work)) }
         )
@@ -281,20 +287,20 @@ struct BluetoothReconnectWakeTests {
 
         // 1. Fresh launch (consecutiveFailureCount == 0) connects cachedTarget immediately without settle delay.
         bridge.generationCounter &+= 1
-        bridge.lifecycle = .scanning(bridge.generationCounter)
+        bridge.lifecycle = BluetoothLifecyclePhase.scanning(bridge.generationCounter)
         runDiscovery(cached: remote, systemConnected: [remote])
         #expect(connects.count == 1)
         #expect(connects.last?.0 == remote)
         #expect(connects.last?.1 == .cachedTarget)
         #expect(scheduled.isEmpty)
 
-        // 2. Reconnect with cachedTarget present in systemConnectedCandidates settles 500ms before connecting.
+        // 2. Reconnect with cachedTarget present in systemConnectedCandidates settles 800ms before connecting.
         bridge.simulateDiscoveryFailureReconnectForTesting(
             bypassCachedTarget: false,
             currentAttemptUsesCachedTarget: false
         )
         bridge.generationCounter &+= 1
-        bridge.lifecycle = .scanning(bridge.generationCounter)
+        bridge.lifecycle = BluetoothLifecyclePhase.scanning(bridge.generationCounter)
         let schedulesBeforeCachedSettle = scheduled.count
         runDiscovery(cached: remote, systemConnected: [remote])
         #expect(connects.count == 1)
@@ -305,13 +311,13 @@ struct BluetoothReconnectWakeTests {
         #expect(connects.count == 2)
         #expect(connects.last?.1 == .cachedTarget)
 
-        // 3. Reconnect with cachedTarget bypassed hits connectedCandidates, settles 500ms, and respects generation.
+        // 3. Reconnect with cachedTarget bypassed hits connectedCandidates, settles 800ms, and respects generation.
         bridge.simulateDiscoveryFailureReconnectForTesting(
             bypassCachedTarget: true,
             currentAttemptUsesCachedTarget: false
         )
         bridge.generationCounter &+= 1
-        bridge.lifecycle = .scanning(bridge.generationCounter)
+        bridge.lifecycle = BluetoothLifecyclePhase.scanning(bridge.generationCounter)
         let schedulesBeforeSystemSettle = scheduled.count
         runDiscovery(cached: remote, systemConnected: [remote])
         #expect(connects.count == 2)
@@ -321,7 +327,7 @@ struct BluetoothReconnectWakeTests {
 
         // Generation change cancels stale settle work.
         bridge.generationCounter &+= 1
-        bridge.lifecycle = .scanning(bridge.generationCounter)
+        bridge.lifecycle = BluetoothLifecyclePhase.scanning(bridge.generationCounter)
         staleSystemSettle.work.perform()
         #expect(connects.count == 2)
 
@@ -331,7 +337,7 @@ struct BluetoothReconnectWakeTests {
             currentAttemptUsesCachedTarget: false
         )
         bridge.generationCounter &+= 1
-        bridge.lifecycle = .scanning(bridge.generationCounter)
+        bridge.lifecycle = BluetoothLifecyclePhase.scanning(bridge.generationCounter)
         runDiscovery(cached: remote, systemConnected: [remote])
         let liveSystemSettle = try #require(scheduled.last)
         #expect(liveSystemSettle.delay == BluetoothReconnectWakePolicy.systemConnectedSettleDelay)
@@ -347,7 +353,7 @@ struct BluetoothReconnectWakeTests {
         )
         #expect(bridge.isSystemConnectedWakeSuppressedForTesting)
         bridge.generationCounter &+= 1
-        bridge.lifecycle = .scanning(bridge.generationCounter)
+        bridge.lifecycle = BluetoothLifecyclePhase.scanning(bridge.generationCounter)
         let schedulesBeforeOfflineCached = scheduled.count
         runDiscovery(cached: remote, systemConnected: [])
         #expect(!bridge.isSystemConnectedWakeSuppressedForTesting)
@@ -361,7 +367,7 @@ struct BluetoothReconnectWakeTests {
             currentAttemptUsesCachedTarget: false
         )
         bridge.generationCounter &+= 1
-        bridge.lifecycle = .scanning(bridge.generationCounter)
+        bridge.lifecycle = BluetoothLifecyclePhase.scanning(bridge.generationCounter)
         bridge.systemConnectedSettleSatisfied = true
         let schedulesBeforePreSettled = scheduled.count
         runDiscovery(cached: remote, systemConnected: [remote])
