@@ -80,7 +80,8 @@ struct AppIntegrationCatalogTests {
         #expect(AppIntegrationCatalog.definition(for: .claude).focus.verifiedExactIdentifiers.contains("prompt-textarea"))
         #expect(AppIntegrationCatalog.definition(for: .deepSeek).focus.verifiedOnly)
         #expect(AppIntegrationCatalog.definition(for: .workBuddy).focus.verifiedControl == .workBuddyComposer)
-        #expect(AppIntegrationCatalog.definition(for: .hermes).focus.verifiedTextAreaLabels == ["消息", "message", "message hermes"])
+        #expect(AppIntegrationCatalog.definition(for: .hermes).focus.verifiedTextAreaLabels ==
+            ["消息", "message", "message hermes", "给 hermes 发消息", "傳訊息給 hermes"])
         #expect(AppIntegrationCatalog.definition(for: .hermes).focus.verifiedOnly)
         #expect(AppIntegrationCatalog.definition(for: .hermes).focusStrategy == .accessibilityComposer)
         #expect(AppIntegrationCatalog.normalizedLabel("Write your draft…") == "write your draft")
