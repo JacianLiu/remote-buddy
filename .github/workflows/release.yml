@@ -40,6 +40,24 @@ jobs:
             release-changes.txt
           if-no-files-found: error
 
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint shell scripts
+        run: |
+          shellcheck -S warning \
+            scripts/*.sh \
+            scripts/app-package/postinstall \
+            scripts/driver-package/preinstall \
+            scripts/driver-package/postinstall \
+            scripts/uninstaller/*.sh \
+            scripts/uninstaller/preinstall \
+            scripts/uninstaller/postinstall \
+            scripts/uninstaller/cleanup-postinstall
+
   build:
     needs: changelog
     if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.changelog.result == 'success') }}
@@ -101,7 +119,6 @@ jobs:
         with:
           path: |
             .build/${{ matrix.arch }}-apple-macosx
-            .build/app-${{ matrix.arch }}
             .build/artifacts
             .build/checkouts
             .build/repositories
@@ -113,28 +130,15 @@ jobs:
             .build/debug
             .build/release
             .build/.cached-git-sha
-          key: ${{ runner.os }}-${{ matrix.arch }}-swift-v2-xcode26.2-${{ hashFiles('Package.resolved', 'Package.swift') }}-${{ github.ref_name }}-${{ github.sha }}
+          key: ${{ runner.os }}-${{ matrix.arch }}-swift-v3-xcode26.2-${{ hashFiles('Package.resolved', 'Package.swift') }}-${{ github.ref_name }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-${{ matrix.arch }}-swift-v2-xcode26.2-${{ hashFiles('Package.resolved', 'Package.swift') }}-main-
-            ${{ runner.os }}-${{ matrix.arch }}-swift-v2-xcode26.2-${{ hashFiles('Package.resolved', 'Package.swift') }}-${{ github.ref_name }}-
-            ${{ runner.os }}-${{ matrix.arch }}-swift-v2-xcode26.2-${{ hashFiles('Package.resolved', 'Package.swift') }}-
+            ${{ runner.os }}-${{ matrix.arch }}-swift-v3-xcode26.2-${{ hashFiles('Package.resolved', 'Package.swift') }}-main-
+            ${{ runner.os }}-${{ matrix.arch }}-swift-v3-xcode26.2-${{ hashFiles('Package.resolved', 'Package.swift') }}-${{ github.ref_name }}-
+            ${{ runner.os }}-${{ matrix.arch }}-swift-v3-xcode26.2-${{ hashFiles('Package.resolved', 'Package.swift') }}-
       - name: Restore Git commit timestamps for incremental compilation
         run: python3 scripts/restore-git-mtimes.py --marker-file .build/.cached-git-sha
-      - name: Lint shell scripts
-        run: |
-          if ! command -v shellcheck >/dev/null 2>&1; then
-            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install shellcheck
-          fi
-          shellcheck -S warning \
-            scripts/*.sh \
-            scripts/app-package/postinstall \
-            scripts/driver-package/preinstall \
-            scripts/driver-package/postinstall \
-            scripts/uninstaller/*.sh \
-            scripts/uninstaller/preinstall \
-            scripts/uninstaller/postinstall \
-            scripts/uninstaller/cleanup-postinstall
       - name: Test
+        if: matrix.arch == 'arm64'
         run: |
           python3 - <<'PY'
           import concurrent.futures, subprocess, sys
@@ -186,12 +190,19 @@ jobs:
       - name: Build app, driver, and standalone uninstaller
         env:
           CONFIGURATION: release
-          APP_BUILD_SCRATCH_PATH: ${{ format('{0}/.build/app-{1}', github.workspace, matrix.arch) }}
+          APP_BUILD_SCRATCH_PATH: ${{ format('{0}/.build', github.workspace) }}
         run: |
+          uninstaller_pid=""
+          if [[ "$BUILD_ARCH" == arm64 ]]; then
+            scripts/build-uninstaller.sh &
+            uninstaller_pid=$!
+          fi
           scripts/build-app.sh
           scripts/build-driver.sh
           python3 scripts/verify-driver-identity.py
-          if [[ "$BUILD_ARCH" == arm64 ]]; then scripts/build-uninstaller.sh; fi
+          if [[ -n "$uninstaller_pid" ]]; then
+            wait "$uninstaller_pid"
+          fi
           test "$(lipo -archs 'dist/Remote Buddy.app/Contents/MacOS/RemoteBuddy')" = "$BUILD_ARCH"
           test "$(lipo -archs 'dist/Remote Buddy.app/Contents/XPCServices/ClipboardSnapshotService.xpc/Contents/MacOS/ClipboardSnapshotService')" = "$BUILD_ARCH"
           test "$(lipo -archs dist/RemoteBuddyMic.driver/Contents/MacOS/RemoteBuddyMic)" = "$BUILD_ARCH"
@@ -240,7 +251,6 @@ jobs:
         with:
           path: |
             .build/${{ matrix.arch }}-apple-macosx
-            .build/app-${{ matrix.arch }}
             .build/artifacts
             .build/checkouts
             .build/repositories
@@ -252,11 +262,11 @@ jobs:
             .build/debug
             .build/release
             .build/.cached-git-sha
-          key: ${{ runner.os }}-${{ matrix.arch }}-swift-v2-xcode26.2-${{ hashFiles('Package.resolved', 'Package.swift') }}-${{ github.ref_name }}-${{ github.sha }}
+          key: ${{ runner.os }}-${{ matrix.arch }}-swift-v3-xcode26.2-${{ hashFiles('Package.resolved', 'Package.swift') }}-${{ github.ref_name }}-${{ github.sha }}
 
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [changelog, build]
+    needs: [changelog, lint, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
