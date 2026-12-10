@@ -385,6 +385,21 @@ struct BluetoothReconnectPolicy {
         cachedTargetFailureCount >= Self.maximumCachedTargetFailures
     }
 
+    /// Pausing blind cached-target connects when a ready remote disconnects itself
+    /// (`CBError.peripheralDisconnected` / HCI 0x13 idle sleep) avoids 8s connect/cancel
+    /// loops that compete with macOS `BTLEServer` when the user wakes the remote.
+    static func shouldPauseCachedTargetOnDisconnect(
+        phase: BluetoothLifecyclePhase,
+        isPeripheralInitiated: Bool
+    ) -> Bool {
+        phase.isReady && isPeripheralInitiated
+    }
+
+    mutating func pauseCachedTargetRetrieval() {
+        cachedTargetFailureCount = Self.maximumCachedTargetFailures
+        allowsCachedTargetRetrieval = false
+    }
+
     mutating func reset() {
         consecutiveFailureCount = 0
         cachedTargetFailureCount = 0

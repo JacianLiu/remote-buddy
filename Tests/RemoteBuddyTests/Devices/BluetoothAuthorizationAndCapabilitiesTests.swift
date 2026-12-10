@@ -402,4 +402,96 @@ extension BluetoothLifecycleTests {
         #expect(bridge.cachedTargetFailureCountForTesting == 0)
         #expect(bridge.allowsCachedTargetRetrievalForTesting)
     }
+
+    @Test func idlePeripheralDisconnectPolicyOnlyPausesFromReadyPhase() {
+        #expect(BluetoothReconnectPolicy.shouldPauseCachedTargetOnDisconnect(
+            phase: .ready(1),
+            isPeripheralInitiated: true
+        ))
+        #expect(!BluetoothReconnectPolicy.shouldPauseCachedTargetOnDisconnect(
+            phase: .ready(1),
+            isPeripheralInitiated: false
+        ))
+        for nonReadyPhase in [
+            BluetoothLifecyclePhase.stopped,
+            .scanning(1),
+            .connecting(1),
+            .discovering(1),
+            .awaitingCapabilities(1),
+            .disconnecting(1),
+            .waitingReconnect(1),
+            .waitingBluetoothPower(1),
+        ] {
+            #expect(!BluetoothReconnectPolicy.shouldPauseCachedTargetOnDisconnect(
+                phase: nonReadyPhase,
+                isPeripheralInitiated: true
+            ))
+        }
+
+        var policy = BluetoothReconnectPolicy()
+        policy.pauseCachedTargetRetrieval()
+        #expect(policy.isCachedTargetPaused)
+        #expect(!policy.allowsCachedTargetRetrieval)
+        let firstPausedPass = policy.nextCachedTargetRetrievalPermission()
+        #expect(!firstPausedPass)
+        let secondPausedPass = policy.nextCachedTargetRetrievalPermission()
+        #expect(!secondPausedPass)
+
+        policy.reset()
+        #expect(!policy.isCachedTargetPaused)
+        #expect(policy.allowsCachedTargetRetrieval)
+    }
+
+    @Test @MainActor func readyPeripheralDisconnectedPausesCachedTargetRetrievalWhileUnexpectedDropsKeepRetrying() {
+        var reconnectSchedules = 0
+        let bridge = BluetoothRemoteBridge(
+            settings: AppSettings(defaults: EphemeralUserDefaults()),
+            delegate: NoopBridgeDelegate(),
+            targetIdentifier: UUID(),
+            scheduleReconnect: { _, _ in reconnectSchedules += 1 }
+        )
+        defer { bridge.stop() }
+        bridge.shouldRun = true
+
+        // 1. Ready remote disconnecting itself (CBError.peripheralDisconnected, code 7 / HCI 0x13 idle sleep)
+        //    must pause blind cached connects immediately so subsequent discovery stays passive.
+        bridge.simulateReadyStateForTesting()
+        let idleDisconnectError = NSError(
+            domain: CBErrorDomain,
+            code: CBError.peripheralDisconnected.rawValue
+        )
+        bridge.handleDisconnect(error: idleDisconnectError)
+        #expect(reconnectSchedules == 1)
+        #expect(bridge.cachedTargetFailureCountForTesting == BluetoothReconnectPolicy.maximumCachedTargetFailures)
+        #expect(!bridge.allowsCachedTargetRetrievalForTesting)
+        #expect(!bridge.advanceCachedTargetRetrievalPermissionForTesting())
+        #expect(!bridge.advanceCachedTargetRetrievalPermissionForTesting())
+
+        // Manual reconnect or system wake still restores cached-target retrieval.
+        bridge.recoverVoiceLink(reason: "system_wake")
+        #expect(reconnectSchedules == 2)
+        #expect(bridge.cachedTargetFailureCountForTesting == 0)
+        #expect(bridge.allowsCachedTargetRetrievalForTesting)
+
+        // 2. Non-idle disconnect errors from .ready (e.g. connectionTimeout) still allow immediate cached reconnect.
+        bridge.simulateReadyStateForTesting()
+        let timeoutError = NSError(
+            domain: CBErrorDomain,
+            code: CBError.connectionTimeout.rawValue
+        )
+        bridge.handleDisconnect(error: timeoutError)
+        #expect(reconnectSchedules == 3)
+        #expect(bridge.cachedTargetFailureCountForTesting == 0)
+        #expect(bridge.allowsCachedTargetRetrievalForTesting)
+
+        // 3. Disconnect during .discovering only bypasses a single discovery pass without exhausting cached budget.
+        bridge.generationCounter &+= 1
+        bridge.lifecycle = .discovering(bridge.generationCounter)
+        bridge.handleDisconnect(error: idleDisconnectError)
+        #expect(reconnectSchedules == 4)
+        #expect(bridge.cachedTargetFailureCountForTesting == 0)
+        #expect(!bridge.allowsCachedTargetRetrievalForTesting)
+        #expect(!bridge.advanceCachedTargetRetrievalPermissionForTesting())
+        #expect(bridge.allowsCachedTargetRetrievalForTesting)
+    }
 }

@@ -306,12 +306,19 @@ extension BluetoothRemoteBridge: @preconcurrency CBCentralManagerDelegate {
         default:
             shouldBypassCachedTarget = false
         }
+        let nsError = error as NSError?
+        let pauseCachedTarget = BluetoothReconnectPolicy.shouldPauseCachedTargetOnDisconnect(
+            phase: lifecycle,
+            isPeripheralInitiated: nsError?.domain == CBErrorDomain &&
+                nsError?.code == CBError.peripheralDisconnected.rawValue
+        )
         AppLogger.shared.write(
             "BLE DISCONNECTED phase=\(lifecycle) is_reconnecting=\(isReconnecting.map(String.init) ?? "unknown") " +
                 AppLogger.optionalErrorFields(error)
         )
         let delay = reconnectDelayAfterFailure(
-            bypassCachedTarget: shouldBypassCachedTarget || currentAttemptUsesCachedTarget
+            bypassCachedTarget: shouldBypassCachedTarget || currentAttemptUsesCachedTarget,
+            pauseCachedTarget: pauseCachedTarget
         )
         finishAttempt(reconnectAfter: delay, stopReason: .disconnected)
         if !shouldRun { state = .stopped }

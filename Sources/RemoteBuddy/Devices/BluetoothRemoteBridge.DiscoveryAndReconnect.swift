@@ -537,11 +537,15 @@ extension BluetoothRemoteBridge {
 
     func nextAutomaticReconnectDelay(
         bypassCachedTarget: Bool,
-        failedCachedTargetAttempt: Bool
+        failedCachedTargetAttempt: Bool,
+        pauseCachedTarget: Bool = false
     ) -> TimeInterval {
+        if pauseCachedTarget {
+            reconnectPolicy.pauseCachedTargetRetrieval()
+        }
         let delay = reconnectPolicy.nextAutomaticDelay(
-            bypassCachedTarget: bypassCachedTarget,
-            failedCachedTargetAttempt: failedCachedTargetAttempt,
+            bypassCachedTarget: bypassCachedTarget || pauseCachedTarget,
+            failedCachedTargetAttempt: failedCachedTargetAttempt && !pauseCachedTarget,
             jitterUnit: Double.random(in: 0 ... 1)
         )
         let cachedIdentifierBypassed = targetIdentifier != nil &&
@@ -557,7 +561,10 @@ extension BluetoothRemoteBridge {
         return delay
     }
 
-    func reconnectDelayAfterFailure(bypassCachedTarget: Bool) -> TimeInterval? {
+    func reconnectDelayAfterFailure(
+        bypassCachedTarget: Bool,
+        pauseCachedTarget: Bool = false
+    ) -> TimeInterval? {
         guard shouldRun else { return nil }
         guard !systemSuspension.isSuspended else {
             systemSuspension.markConnectionCycleNeeded()
@@ -565,7 +572,8 @@ extension BluetoothRemoteBridge {
         }
         return requestedReconnectDelay ?? nextAutomaticReconnectDelay(
             bypassCachedTarget: bypassCachedTarget,
-            failedCachedTargetAttempt: currentAttemptUsesCachedTarget
+            failedCachedTargetAttempt: currentAttemptUsesCachedTarget,
+            pauseCachedTarget: pauseCachedTarget
         )
     }
 
