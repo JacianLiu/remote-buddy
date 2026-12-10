@@ -379,6 +379,43 @@ struct G9N9NSmartToggleTests {
         #expect(writtenCommands().last == Data([0x0D, 0x00]))
     }
 
+    /// windows#122: A3 / 26.5 answers the capture-mode `0C 01` fallback with reason `0x03`
+    /// asynchronously. Early samples were 40–70 ms, but community logs show 282 ms and even
+    /// 1489 ms. A too-short answer window misclassifies that late answer as a physical second
+    /// press: the host abandons the stream while the remote enters hands-free (stuck light).
+    @Test(arguments: [282, 1_489])
+    func delayedCaptureModeAnswerStillReopensHandsFree(answerDelayMs: Int) async throws {
+        let fixture = try makeSmartToggleFixture(voiceButtonMode: .smartToggle)
+        let (model, bridge, clock, flushAudio, _, writtenCommands, keyEdges) = fixture
+        defer {
+            model.started = false
+            bridge.stop()
+        }
+
+        bridge.simulateControlPacketForTesting(Data([0x04, 0x03, 0x02, 0x37]))
+        await flushAudio()
+        clock.advance(to: 1_134)
+        bridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
+        await flushAudio()
+        #expect(model.smartToggle.isAwaitingReopen)
+        #expect(writtenCommands() == [Data([0x0C, 0x00])])
+
+        // Capture-mode fallback is sent 1 s after the unanswered playback-mode open.
+        clock.advance(to: 2_134)
+        #expect(writtenCommands() == [Data([0x0C, 0x00]), Data([0x0C, 0x01])])
+
+        // The reason-0x03 answer arrives after the old 250 ms window but within 1.5 s.
+        clock.advance(to: 2_134 + UInt64(answerDelayMs))
+        bridge.simulateControlPacketForTesting(Data([0x04, 0x03, 0x02, 0x38]))
+        await flushAudio()
+
+        #expect(model.smartToggle.phase == .handsFreeActive(bridgeID: bridge.deviceIdentifier!))
+        #expect(model.isStreaming)
+        #expect(keyEdges() == [true])
+        // No MIC_CLOSE: the late answer was credited to the open, not treated as a second press.
+        #expect(writtenCommands() == [Data([0x0C, 0x00]), Data([0x0C, 0x01])])
+    }
+
     @Test func playbackModeAnswerCancelsCaptureModeFallback() async throws {
         let fixture = try makeSmartToggleFixture(voiceButtonMode: .smartToggle)
         let (model, bridge, clock, flushAudio, _, writtenCommands, _) = fixture

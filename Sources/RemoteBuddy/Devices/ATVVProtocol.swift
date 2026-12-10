@@ -19,8 +19,13 @@ enum ATVVProtocol {
     /// a slow link from receiving a second `MIC_OPEN`, which restarts an opening stream.
     static let captureModeOpenFallbackDelay: TimeInterval = 1.0
     /// A reason-`0x03` `AUDIO_START` this soon after the `0C 01` fallback answers it rather
-    /// than reporting a physical press (`A3 / 26.5` answers in 40–70 ms).
-    static let hostOpenAnswerWindow: TimeInterval = 0.25
+    /// than reporting a physical press. Early `A3 / 26.5` samples answered in 40–70 ms, but
+    /// community logs (windows#122) show delays up to ~1.5 s; a window that is too short makes
+    /// the host abandon the stream while the remote enters hands-free (stuck white light).
+    /// 1.5 s still sits well below the reopen and session timeouts. Physical stop is reported
+    /// as `0x00` / `0x08` and the request timestamp is cleared on answer, so this does not
+    /// turn a real second press into an answer.
+    static let hostOpenAnswerWindow: TimeInterval = 1.5
     /// v1.0 stream id for streams opened by `MIC_OPEN` (spec 4.4, `MIC_CLOSE` / `MIC_EXTEND`).
     static let hostOpenedStreamID: UInt8 = 0x00
 
