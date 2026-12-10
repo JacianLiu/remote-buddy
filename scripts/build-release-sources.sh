@@ -12,6 +12,7 @@ fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 source "$root/scripts/architecture.sh"
+scratch="${APP_BUILD_SCRATCH_PATH:-$root/.build/app-$BUILD_ARCH}"
 : "${RELEASE_TAG:?Run release-metadata.sh first}"
 expected_release_tag="$("$root/scripts/release-metadata.sh" | sed -n 's/^RELEASE_TAG=//p')"
 if [[ "$RELEASE_TAG" != "$expected_release_tag" ]]; then
@@ -47,7 +48,7 @@ for dependency in BlackHole Sparkle; do
         dependency_path="$root/.build/buddy-driver/BlackHole"
         python3 "$root/scripts/verify-dependency-checkout.py" "$dependency_path" "$root/third_party/blackhole/device-usb.patch" --expected-revision "$blackhole_revision"
     else
-        dependency_path="$root/.build/app-$BUILD_ARCH/checkouts/Sparkle"
+        dependency_path="$scratch/checkouts/Sparkle"
         python3 "$root/scripts/verify-dependency-checkout.py" "$dependency_path" --expected-revision "$sparkle_revision"
     fi
     test -d "$dependency_path/.git"

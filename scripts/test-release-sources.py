@@ -53,9 +53,12 @@ class ReleaseSourcesTests(unittest.TestCase):
     def git(self, *args):
         return subprocess.run(['git', *args], cwd=self.root, check=True, capture_output=True)
 
-    def package(self, *arguments, tag='v26-10-11.001'):
+    def package(self, *arguments, tag='v26-10-11.001', extra_env=None):
+        env = {**os.environ, 'RELEASE_TAG': tag, 'BUILD_ARCH': 'arm64'}
+        if extra_env:
+            env.update(extra_env)
         return subprocess.run(['bash', 'scripts/build-release-sources.sh', *arguments], cwd=self.root,
-                              env={**os.environ, 'RELEASE_TAG': tag, 'BUILD_ARCH': 'arm64'}, capture_output=True, text=True)
+                              env=env, capture_output=True, text=True)
 
     def test_clean_tree_includes_matching_sources_and_licenses(self):
         result = self.package()
@@ -119,6 +122,18 @@ class ReleaseSourcesTests(unittest.TestCase):
     def test_rejects_untracked_source(self):
         (self.root / 'untracked.swift').write_text('untracked source\n')
         self.assertNotEqual(self.package().returncode, 0)
+
+    def test_respects_custom_app_build_scratch_path(self):
+        unified_sparkle = self.root / '.build/checkouts/Sparkle'
+        shutil.move(str(self.root / '.build/app-arm64/checkouts/Sparkle'), str(unified_sparkle))
+        shutil.rmtree(self.root / '.build/app-arm64')
+        result = self.package(extra_env={'APP_BUILD_SCRATCH_PATH': str(self.root / '.build')})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        archive = self.root / 'dist/release/Remote_Buddy_v26-10-11.001_sources.tar.gz'
+        with tarfile.open(archive) as files:
+            base = 'Remote_Buddy_v26-10-11.001/'
+            self.assertEqual(files.extractfile(base + 'vendor/Sparkle/LICENSE').read(), b'dependency license\n')
+            self.assertEqual(len(files.extractfile(base + 'vendor/Sparkle.revision').read().strip()), 40)
 
 if __name__ == '__main__':
     unittest.main()

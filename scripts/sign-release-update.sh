@@ -3,6 +3,7 @@ set -euo pipefail
 # Never enable shell tracing here: the private key is supplied only via stdin.
 root="$(cd "$(dirname "$0")/.." && pwd)"
 source "$root/scripts/architecture.sh"
+scratch="${APP_BUILD_SCRATCH_PATH:-$root/.build/app-$BUILD_ARCH}"
 : "${SPARKLE_PRIVATE_KEY:?A signing key is required for production updates}"
 : "${SPARKLE_PUBLIC_KEY:?Configure the public key repository variable}"
 : "${RELEASE_TAG:?Release metadata is required}"
@@ -11,7 +12,7 @@ source "$root/scripts/architecture.sh"
 embedded_key="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$root/dist/Remote Buddy.app/Contents/Info.plist")"
 [[ "$embedded_key" == "$SPARKLE_PUBLIC_KEY" ]] || { echo 'Configured and embedded public keys differ.' >&2; exit 1; }
 package="$root/dist/release/Remote_Buddy_${RELEASE_TAG}_macOS_${RELEASE_ARCH_LABEL}.pkg"
-signer="$root/.build/app-$BUILD_ARCH/artifacts/sparkle/Sparkle/bin/sign_update"
+signer="$scratch/artifacts/sparkle/Sparkle/bin/sign_update"
 signature="$(printf '%s' "$SPARKLE_PRIVATE_KEY" | "$signer" --ed-key-file - -p "$package")"
 swift "$root/scripts/verify-update-signature.swift" "$embedded_key" "$signature" "$package"
 python3 "$root/scripts/generate-appcast.py" --package "$package" --tag "$RELEASE_TAG" \
