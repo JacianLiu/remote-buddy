@@ -7,7 +7,7 @@ import Testing
 struct AppAppearanceModeTests {
     private func makeDefaults(function: String = #function) -> (UserDefaults, String) {
         let suiteName = "AppAppearanceModeTests.\(function).\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = EphemeralUserDefaults()
         defaults.removePersistentDomain(forName: suiteName)
         return (defaults, suiteName)
     }

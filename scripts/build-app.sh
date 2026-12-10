@@ -52,7 +52,7 @@ python3 scripts/generate-common-phrases.py Resources/CommonPhrases/built-in.md "
 cp LICENSE THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
 cp -R "$bin/Sparkle.framework" "$app/Contents/Frameworks/"
 python3 scripts/thin-framework.py "$app/Contents/Frameworks/Sparkle.framework" "$BUILD_ARCH"
-if ! otool -l "$app/Contents/MacOS/RemoteBuddy" | sed -n '/cmd LC_RPATH/,+3p' | grep -Fq '@executable_path/../Frameworks'; then
+if ! grep -Fq '@executable_path/../Frameworks' <<< "$(otool -l "$app/Contents/MacOS/RemoteBuddy" | sed -n '/cmd LC_RPATH/,+3p')"; then
     install_name_tool -add_rpath @executable_path/../Frameworks "$app/Contents/MacOS/RemoteBuddy"
 fi
 if [[ -n "${RELEASE_BUNDLE_VERSION:-}" ]]; then

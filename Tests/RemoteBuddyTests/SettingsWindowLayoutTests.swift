@@ -156,6 +156,17 @@ struct SettingsWindowLayoutTests {
             return matches
         }
 
+        // The language picker and the appearance picker both have 3 segments, so
+        // segmentCount alone cannot tell them apart. The language picker carries
+        // the native display names (e.g. "简体中文" / "English"), which the
+        // appearance picker (System / Light / Dark) never contains.
+        func isLanguageControl(_ control: NSSegmentedControl) -> Bool {
+            guard control.segmentCount == AppLanguage.allCases.count else { return false }
+            let labels = (0..<control.segmentCount).compactMap { control.label(forSegment: $0) }
+            let nativeNames: [String] = [AppLanguage.simplifiedChinese, .english].map(\.nativeDisplayName)
+            return nativeNames.allSatisfy { labels.contains($0) }
+        }
+
         let contentView = try #require(window.contentView)
         contentView.layoutSubtreeIfNeeded()
 
@@ -166,7 +177,7 @@ struct SettingsWindowLayoutTests {
             segmentedControls = subviews(in: contentView, as: NSSegmentedControl.self)
             popUpButtons = subviews(in: contentView, as: NSPopUpButton.self)
             return segmentedControls.contains { $0.segmentCount == VoiceAutoStopDuration.allCases.count } &&
-                segmentedControls.contains { $0.segmentCount == AppLanguage.allCases.count } &&
+                segmentedControls.contains(where: isLanguageControl) &&
                 popUpButtons.contains { $0.numberOfItems == StatusItemIconStyle.allCases.count }
         }
 
@@ -185,7 +196,7 @@ struct SettingsWindowLayoutTests {
         }
 
         let languageControl = try #require(
-            segmentedControls.first { $0.segmentCount == AppLanguage.allCases.count }
+            segmentedControls.first(where: isLanguageControl)
         )
         let chineseIndex = try #require(AppLanguage.allCases.firstIndex(of: .simplifiedChinese))
         let systemIndex = try #require(AppLanguage.allCases.firstIndex(of: .system))
@@ -200,7 +211,7 @@ struct SettingsWindowLayoutTests {
         try await waitForTestCondition("language switch updates segmented picker labels") {
             contentView.layoutSubtreeIfNeeded()
             let updatedLanguageControl = subviews(in: contentView, as: NSSegmentedControl.self)
-                .first { $0.segmentCount == AppLanguage.allCases.count }
+                .first(where: isLanguageControl)
             return updatedLanguageControl?.label(forSegment: systemIndex) == localization.text("language.system") &&
                 updatedLanguageControl?.label(forSegment: systemIndex) != englishSystemTitle
         }
