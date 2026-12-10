@@ -311,6 +311,7 @@ extension BridgeAppModel {
             _ = bridge?.requestMicrophoneClose()
         }
         voiceSession.end()
+        voiceSession.pendingKeyRelease = nil
         if suppressStopTap {
             _ = voiceTapSession.cancelVoiceWithoutStopTap()
         } else {
@@ -367,5 +368,44 @@ extension BridgeAppModel {
 
     func cancelG9N9NSmartToggleTimers() {
         smartToggle.cancelTimers()
+    }
+
+    /// Purely resets Remote Buddy's local voice/smart-toggle/tap state and closes any open
+    /// remote microphone without emitting a host stop tap, so the user can realign Remote Buddy
+    /// with a toggle-mode voice tool when the two sides fall out of phase.
+    func resetVoiceState() {
+        let wasActive = isStreaming ||
+            voiceSession.isActive ||
+            voiceSession.activeDeviceIdentifier != nil ||
+            voiceSession.pendingStart.identifier != nil ||
+            voiceSession.pendingKeyRelease != nil ||
+            smartToggle.isActive ||
+            rc003VoiceExtension.isActive ||
+            rc003VoiceExtension.isAwaitingReopen ||
+            longRecordingRequested ||
+            longRecordingBridge != nil ||
+            voiceTapSession.phase != .idle ||
+            voiceKeyLatch.isHeld
+        if smartToggle.isActive {
+            clearG9N9NSmartToggleState(reason: "manual_reset")
+        }
+        if rc003VoiceExtension.isActive || rc003VoiceExtension.isAwaitingReopen {
+            rc003VoiceExtension.reset()
+        }
+        if longRecordingRequested || longRecordingBridge != nil {
+            finishLongRecording(reason: "manual_reset")
+        }
+        voiceSession.end()
+        voiceSession.pendingKeyRelease = nil
+        for bridge in connections.bridges.values {
+            bridge.closeMicrophoneForManualReset()
+        }
+        _ = voiceTapSession.cancelVoiceWithoutStopTap()
+        releaseVoiceKeyIfNeeded(forceSoftware: true)
+        endVoiceSessionIfNeeded(flushAudio: true)
+        releaseVirtualAudioOutputIfUnused(reason: "manual_voice_reset")
+        AppLogger.shared.write(
+            "VOICE RESET manual_reset was_active=\(wasActive) tap_mode=\(settings.effectiveVoiceTapModeEnabled)"
+        )
     }
 }

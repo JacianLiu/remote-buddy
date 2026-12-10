@@ -263,6 +263,7 @@ struct BluetoothReconnectWakeTests {
             settings: AppSettings(defaults: EphemeralUserDefaults()),
             delegate: BluetoothLifecycleTests.NoopBridgeDelegate(),
             targetIdentifier: targetID,
+            enabledFamilies: [.googleATVV],
             scheduleReconnect: { delay, work in scheduled.append((delay, work)) }
         )
         defer { bridge.stop() }

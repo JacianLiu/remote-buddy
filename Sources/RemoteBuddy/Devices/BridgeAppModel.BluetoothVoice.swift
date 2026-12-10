@@ -772,7 +772,10 @@ extension BridgeAppModel {
                     remotePowerStates.removeValue(forKey: profileID)
                 }
             }
-            let voiceWasActive = BluetoothVoiceDeviceOwnershipPolicy.matches(identifier, active: voiceSession.activeDeviceIdentifier) ||
+            let smartToggleOwnedByBridge = smartToggle.ownerBridgeID == identifier ||
+                smartToggle.bridge === bridge
+            let voiceWasActive = smartToggleOwnedByBridge ||
+                BluetoothVoiceDeviceOwnershipPolicy.matches(identifier, active: voiceSession.activeDeviceIdentifier) ||
                 BluetoothVoiceDeviceOwnershipPolicy.matches(identifier, active: voiceSession.pendingKeyRelease?.deviceIdentifier)
             if voiceWasActive {
                 if rc003VoiceExtension.isEnabled,
@@ -780,11 +783,11 @@ extension BridgeAppModel {
                    rc003VoiceExtension.bridge === bridge {
                     finishRC003VoiceExtensionTest(reason: "bluetooth_not_ready")
                 }
-                if smartToggle.ownerBridgeID == identifier || smartToggle.bridge === bridge {
+                if smartToggleOwnedByBridge {
                     clearG9N9NSmartToggleState(reason: "bluetooth_not_ready")
                 }
-                voiceSession.isActive = false
-                voiceSession.activeDeviceIdentifier = nil
+                voiceSession.end()
+                voiceSession.pendingKeyRelease = nil
                 voiceSession.commandAudio.cancel()
                 _ = voiceTapSession.stopVoice()
                 releaseVoiceKeyIfNeeded(forceSoftware: true)

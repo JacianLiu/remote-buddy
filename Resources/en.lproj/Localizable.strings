@@ -462,6 +462,7 @@
 "remote.voice_button.help" = "Use the microphone button for voice input. Configure its trigger in Input Tool Integration.";
 "remote.voice_button.accessibility_label" = "Voice input button with configurable trigger";
 "menu.open_settings" = "Open Settings…";
+"menu.reset_voice_state" = "Reset Voice State";
 "menu.system_microphone" = "System Default Microphone";
 "menu.system_microphone.note" = "Usually unchanged—select the mic in your voice tool\nChanges here affect all apps";
 "menu.system_microphone.none" = "No Microphones Available";
@@ -633,7 +634,7 @@
 "onboarding.voice_tool.wispr_flow.detail" = "Use Wispr Flow for push-to-talk dictation.";
 "onboarding.voice_tool.other.title" = "Other Voice App";
 "onboarding.voice_tool.other.detail" = "Use another voice typing tool, voice assistant, or standalone recorder.";
-"onboarding.voice_tool.other.setup_detail" = "Works with voice typing apps as well as assistants and recorders (such as Siri or WeType AI Recorder) that do not insert text into fields. If the app has no microphone setting, choose Remote Buddy Mic in System Settings → Sound → Input.";
+"onboarding.voice_tool.other.setup_detail" = "Works with voice typing apps as well as assistants and recorders (such as Siri or WeType AI Recorder) that do not insert text into fields. If the app supports hold-to-talk, prefer Hold mode to avoid start/stop desync. If it has no microphone setting, choose Remote Buddy Mic in System Settings → Sound → Input.";
 "onboarding.voice_tool.status.not_installed" = "Not installed";
 "onboarding.voice_tool.runtime.not_running" = "%@ is not running. Remote Buddy already tried to open it in the background; choose “Reopen” before testing again.";
 "onboarding.voice_tool.runtime.unknown" = "Choose “Reopen” to start %@ before testing again.";
@@ -672,7 +673,7 @@
 "onboarding.voice_tool.guide.open_other" = "Open your voice app";
 "onboarding.voice_tool.guide.open_other.detail" = "Start the app you want to use and confirm that it supports voice typing.";
 "onboarding.voice_tool.guide.configure_other" = "Match the Voice Shortcut";
-"onboarding.voice_tool.guide.configure_other.detail" = "In your tool’s settings, set the voice shortcut to “%@” and match the recording mode selected here.";
+"onboarding.voice_tool.guide.configure_other.detail" = "In your tool’s settings, set the voice shortcut to “%@” and match the recording mode selected here (if your tool supports hold-to-talk, Hold mode is recommended to avoid toggle desync).";
 "onboarding.voice_tool.guide.select_microphone.detail" = "In the voice tool’s microphone settings, choose automatic microphone selection if available. Otherwise, choose Remote Buddy Mic.";
 "onboarding.voice_tool.guide.release_system_fn" = "Check the System Fn Setting";
 "onboarding.voice_tool.guide.image_missing" = "The setup image is missing from this installation. Install the latest complete package.";
@@ -1363,7 +1364,7 @@
 "connection.g9n9n.voice_button_mode.hold" = "Hold to Talk";
 "connection.g9n9n.voice_button_mode.smart_toggle" = "Smart Toggle";
 "connection.g9n9n.voice_button_mode.hold_help" = "Hold the Google Assistant voice button to speak and release to stop.";
-"connection.g9n9n.voice_button_mode.smart_toggle_help" = "Tap and release to keep speaking hands-free, then press again to stop (~0.2s mic reopen pause after tap); holding over 0.7s stops on release.";
+"connection.g9n9n.voice_button_mode.smart_toggle_help" = "Tap and release to keep speaking hands-free, then press again to stop (~0.2s mic reopen pause after tap); holding over 0.7s stops on release. You do not need Tap Hotkey Mode for this—pairing Smart Toggle with Hold mode in your voice tool avoids toggle desync.";
 "button_mapping.voice.settings_button" = "Open Voice Integration";
 
 // Tencent Chatterfly hold-to-talk integration

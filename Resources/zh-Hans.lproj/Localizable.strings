@@ -462,6 +462,7 @@
 "remote.voice_button.help" = "使用麦克风键进行语音输入；触发热键在输入法集成中设置。";
 "remote.voice_button.accessibility_label" = "语音输入键，热键可配置";
 "menu.open_settings" = "打开设置…";
+"menu.reset_voice_state" = "复位语音状态";
 "menu.system_microphone" = "系统默认麦克风";
 "menu.system_microphone.note" = "一般无需修改，在语音输入工具内选麦即可\n此处的改动会影响所有应用";
 "menu.system_microphone.none" = "未检测到可用麦克风";
@@ -633,7 +634,7 @@
 "onboarding.voice_tool.wispr_flow.detail" = "使用 Wispr Flow 按住说话。";
 "onboarding.voice_tool.other.title" = "其他语音工具";
 "onboarding.voice_tool.other.detail" = "用于其他语音输入工具、语音助手或独立录音软件。";
-"onboarding.voice_tool.other.setup_detail" = "兼容语音输入工具，以及系统 Siri、微信 AI 录音笔等不向输入框写入文字的工具；若工具本身没有选麦设置，可在「系统设置 → 声音 → 输入」中选择 Remote Buddy Mic。";
+"onboarding.voice_tool.other.setup_detail" = "兼容语音输入工具，以及系统 Siri、微信 AI 录音笔等不向输入框写入文字的工具；如果该工具支持「按住说话」，建议优先使用长按模式，避免点按模式出现开关不同步。若工具本身没有选麦设置，可在「系统设置 → 声音 → 输入」中选择 Remote Buddy Mic。";
 "onboarding.voice_tool.status.not_installed" = "尚未安装";
 "onboarding.voice_tool.runtime.not_running" = "%@ 尚未运行。遥控搭子已尝试在后台打开；请点击“重新打开”后再测试。";
 "onboarding.voice_tool.runtime.unknown" = "请点击“重新打开”，启动 %@ 后再测试。";
@@ -671,7 +672,7 @@
 "onboarding.voice_tool.guide.open_other" = "打开语音工具";
 "onboarding.voice_tool.guide.open_other.detail" = "启动你准备使用的语音工具，并确认它支持语音输入。";
 "onboarding.voice_tool.guide.configure_other" = "设置匹配的语音热键";
-"onboarding.voice_tool.guide.configure_other.detail" = "在工具自己的设置中，将语音输入快捷键设为“%@”，并使录音触发模式与本页选择一致。";
+"onboarding.voice_tool.guide.configure_other.detail" = "在工具自己的设置中，将语音输入快捷键设为“%@”，并使录音触发模式与本页选择一致（若工具支持按住说话，推荐双方均用长按模式，避免点按开关不同步）。";
 "onboarding.voice_tool.guide.select_microphone.detail" = "在输入工具的麦克风设置中，优先选「自动检测」或「自动选择」；没有自动选项时，选 Remote Buddy Mic。";
 "onboarding.voice_tool.guide.release_system_fn" = "检查系统 Fn 设置";
 "onboarding.voice_tool.guide.image_missing" = "当前安装包缺少设置图片，请安装最新的完整安装包。";
@@ -1365,7 +1366,7 @@
 "connection.g9n9n.voice_button_mode.hold" = "按住说话";
 "connection.g9n9n.voice_button_mode.smart_toggle" = "智能切换";
 "connection.g9n9n.voice_button_mode.hold_help" = "按住 Google Assistant 语音键说话，松开后立即停止收音。";
-"connection.g9n9n.voice_button_mode.smart_toggle_help" = "短按并松开后保持免提收音，再按一次停止（松手瞬间约有 0.2 秒硬件重连间隔）；若按住超过 0.7 秒则松手即停。";
+"connection.g9n9n.voice_button_mode.smart_toggle_help" = "短按并松开后保持免提收音，再按一次停止（松手瞬间约有 0.2 秒硬件重连间隔）；若按住超过 0.7 秒则松手即停。无需为此开启「点按热键模式」，配合输入工具的长按模式最稳定。";
 "button_mapping.voice.settings_button" = "前往输入法整合设置";
 
 // Tencent Chatterfly hold-to-talk integration

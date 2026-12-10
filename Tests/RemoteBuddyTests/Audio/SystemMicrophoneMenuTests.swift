@@ -192,6 +192,8 @@ struct SystemMicrophoneMenuTests {
         #expect(built.menu.delegate === target)
         #expect(built.systemMicrophoneSubmenu.delegate === target)
         let titles = built.menu.items.map(\.title)
+        let reconnectIndex = try #require(titles.firstIndex(of: localization.text("connection.action.reconnect")))
+        #expect(built.menu.items[reconnectIndex + 1].title == localization.text("menu.reset_voice_state"))
         let settingsIndex = try #require(titles.firstIndex(of: localization.text("menu.open_settings")))
         let microphoneIndex = settingsIndex + 1
         #expect(built.menu.items.indices.contains(microphoneIndex))
@@ -204,7 +206,12 @@ struct SystemMicrophoneMenuTests {
         let defaults = EphemeralUserDefaults()
         let localization = LocalizationStore(settings: AppSettings(defaults: defaults))
 
-        for key in ["menu.system_microphone", "menu.system_microphone.note", "menu.system_microphone.none"] {
+        for key in [
+            "menu.reset_voice_state",
+            "menu.system_microphone",
+            "menu.system_microphone.note",
+            "menu.system_microphone.none",
+        ] {
             localization.select(.english)
             #expect(localization.text(key) != key)
             localization.select(.simplifiedChinese)

@@ -108,6 +108,11 @@ extension RemoteBuddyAppDelegate {
             action: #selector(reconnect),
             target: target
         ))
+        menu.addItem(makeMenuItem(
+            title: localization.text("menu.reset_voice_state"),
+            action: #selector(resetVoiceState),
+            target: target
+        ))
         menu.addItem(.separator())
 
         let settingsItem = makeMenuItem(
@@ -428,6 +433,10 @@ extension RemoteBuddyAppDelegate {
 
     @objc private func reconnect() {
         model.reconnect()
+    }
+
+    @objc private func resetVoiceState() {
+        model.resetVoiceState()
     }
 
     @objc func showSettings() {

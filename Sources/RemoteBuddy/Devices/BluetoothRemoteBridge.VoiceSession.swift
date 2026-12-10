@@ -30,6 +30,7 @@ extension BluetoothRemoteBridge {
             AppLogger.shared.write("ATVV MIC_OPEN host_request_write_failed submission=\(submission.logDescription)")
             return false
         }
+        localMicrophoneCloseRequested = false
         cancelledMicrophoneOpenAt = nil
         microphoneOpened = true
         hostMicrophoneOpenSentAt = nowUptime()
@@ -138,7 +139,8 @@ extension BluetoothRemoteBridge {
         let currentSession = sessionID
         let cancelledOpenAt = ATVVSessionGate.cancelledOpenUptime(
             microphoneOpened: microphoneOpened,
-            streaming: streaming
+            streaming: streaming,
+            now: nowUptime()
         )
         let submission = submitControlWrite(ATVVProtocol.microphoneClose(
             version: capabilities.version,
@@ -310,6 +312,7 @@ extension BluetoothRemoteBridge {
             delegate?.bluetoothBridgeDidStopVoice(self)
         }
         microphoneOpened = false
+        localMicrophoneCloseRequested = false
         cancelledMicrophoneOpenAt = nil
         clearHostMicrophoneOpenRequest()
         hostOpenedStream = false
@@ -368,6 +371,20 @@ extension BluetoothRemoteBridge {
 
     func closeMicrophoneIfNeeded() {
         _ = requestMicrophoneClose()
+    }
+
+    func closeMicrophoneForManualReset() {
+        if microphoneOpened || streaming || microphoneClosePending {
+            _ = requestMicrophoneClose()
+            return
+        }
+        if hostMicrophoneOpenSentAt != nil {
+            cancelMicrophoneOpenFallback()
+            cancelledMicrophoneOpenAt = nowUptime()
+            AppLogger.shared.write(
+                "ATVV MIC_CLOSE manual_reset_deferred_open session=\(sessionID)"
+            )
+        }
     }
 
     func requestCapabilitiesIfPossible() {
@@ -587,9 +604,14 @@ extension BluetoothRemoteBridge {
                 }
                 clearHostMicrophoneOpenRequest()
             }
-            if ATVVSessionGate.shouldIgnoreStreamAfterCancelledOpen(
-                cancelledAt: cancelledMicrophoneOpenAt
-            ) {
+            if (answersHostOpen && cancelledMicrophoneOpenAt != nil) ||
+                ATVVSessionGate.shouldIgnoreStreamAfterCancelledOpen(
+                    cancelledAt: cancelledMicrophoneOpenAt,
+                    now: nowUptime()
+                ) {
+                if answersHostOpen {
+                    cancelledMicrophoneOpenAt = nil
+                }
                 write(ATVVProtocol.microphoneClose(
                     version: capabilities.version,
                     sessionID: answersHostOpen ? ATVVProtocol.hostOpenedStreamID : receivedSessionID
@@ -622,6 +644,19 @@ extension BluetoothRemoteBridge {
                 hostOpenedStream = answersHostOpen
                 if let explicitSessionID { activeStreamSessionID = explicitSessionID }
                 delegate?.bluetoothBridgeDidRequestStopToggleVoice(self)
+                if !streaming && hostMicrophoneOpenSentAt != nil {
+                    // MIC_OPEN is still in flight; writing MIC_CLOSE now triggers a 0x0C refusal
+                    // on G9N9N firmware. Keep hostMicrophoneOpenSentAt intact so the delayed
+                    // reply is recognized and closed via shouldIgnoreStreamAfterCancelledOpen.
+                    microphoneOpened = false
+                    cancelMicrophoneOpenFallback()
+                    cancelledMicrophoneOpenAt = nowUptime()
+                    AppLogger.shared.write(
+                        "ATVV MIC_CLOSE deferred reason=toggle_second_press_audio_start_open_in_flight " +
+                            "session=\(receivedSessionID)"
+                    )
+                    return
+                }
                 let didClose = requestMicrophoneClose()
                 if !streaming {
                     cancelledMicrophoneOpenAt = nowUptime()
@@ -658,6 +693,28 @@ extension BluetoothRemoteBridge {
             handleRemoteStreamStop(reason: stopReason)
         case 0x0C:
             guard candidateFamily != .xiaomi, lifecycle.acceptsProtocolData(generation: generation) else { return }
+            let isBenignCloseRace = localMicrophoneCloseRequested ||
+                ATVVSessionGate.shouldIgnoreStreamAfterCancelledOpen(
+                    cancelledAt: cancelledMicrophoneOpenAt,
+                    now: nowUptime()
+                )
+            if isBenignCloseRace {
+                let preservedHostOpenSentAt = hostMicrophoneOpenSentAt
+                let preservedHostOpenCaptureMode = hostMicrophoneOpenUsedCaptureMode
+                let preservedCancelledOpenAt = cancelledMicrophoneOpenAt
+                AppLogger.shared.write(
+                    "ATVV MIC_REFUSED ignored_during_close session=\(sessionID) " +
+                        "local_close=\(localMicrophoneCloseRequested) " +
+                        "cancelled_open=\(preservedCancelledOpenAt != nil)"
+                )
+                handleRemoteStreamStop(reason: .remoteMicrophoneRefused)
+                if let preservedHostOpenSentAt, let preservedCancelledOpenAt {
+                    hostMicrophoneOpenSentAt = preservedHostOpenSentAt
+                    hostMicrophoneOpenUsedCaptureMode = preservedHostOpenCaptureMode
+                    cancelledMicrophoneOpenAt = preservedCancelledOpenAt
+                }
+                return
+            }
             handleRemoteStreamStop(reason: .remoteMicrophoneRefused)
             state = .failed(
                 candidateFamily == .t1Remote
@@ -735,6 +792,7 @@ extension BluetoothRemoteBridge {
             return
         }
         guard !streaming else { return }
+        clearHostMicrophoneOpenRequest()
         lastVoiceStopReason = nil
         streamStopRecorded = false
         localMicrophoneCloseRequested = false
@@ -815,6 +873,7 @@ extension BluetoothRemoteBridge {
         cancelMicrophoneCloseWatchdog()
         cancelStreamStopWatchdog()
         stopStreaming(reason: reason)
+        localMicrophoneCloseRequested = false
     }
 
     func handleAudio(_ data: Data) {
@@ -831,7 +890,8 @@ extension BluetoothRemoteBridge {
             return
         }
         if ATVVSessionGate.shouldIgnoreStreamAfterCancelledOpen(
-            cancelledAt: cancelledMicrophoneOpenAt
+            cancelledAt: cancelledMicrophoneOpenAt,
+            now: nowUptime()
         ) {
             AppLogger.shared.write("ATVV AUDIO ignored_cancelled_open")
             return
