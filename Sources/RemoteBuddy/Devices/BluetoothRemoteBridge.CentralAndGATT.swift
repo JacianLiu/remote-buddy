@@ -158,6 +158,7 @@ extension BluetoothRemoteBridge: @preconcurrency CBCentralManagerDelegate {
         lifecycle = transition.phase
         if transition.shouldResetReconnectPolicy {
             reconnectPolicy.reset()
+            systemConnectedWakeGate.reset()
         }
         return transition
     }
@@ -263,6 +264,7 @@ extension BluetoothRemoteBridge: @preconcurrency CBCentralManagerDelegate {
         AppLogger.shared.write(
             "BLE CONNECT FAILED " + AppLogger.optionalErrorFields(error)
         )
+        systemConnectedWakeGate.recordUnreadyFailure()
         let delay = reconnectDelayAfterFailure(
             bypassCachedTarget: currentAttemptUsesCachedTarget
         )
@@ -303,6 +305,7 @@ extension BluetoothRemoteBridge: @preconcurrency CBCentralManagerDelegate {
         switch lifecycle {
         case .connecting, .discovering, .awaitingCapabilities:
             shouldBypassCachedTarget = true
+            systemConnectedWakeGate.recordUnreadyFailure()
         default:
             shouldBypassCachedTarget = false
         }

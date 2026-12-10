@@ -694,6 +694,7 @@ extension BluetoothRemoteBridge {
         initializationTimeoutWorkItem = nil
         cancelCapabilitiesRetry()
         reconnectPolicy.reset()
+        systemConnectedWakeGate.reset()
         currentAttemptUsesCachedTarget = false
         lifecycle = .ready(generation)
         finishRemoteWakeRecovery(result: "ready")
@@ -884,7 +885,12 @@ extension BluetoothRemoteBridge {
     }
 
     func failInitialization(_ message: LocalizedMessage) {
-        AppLogger.shared.write("BLE INITIALIZATION failed reason=\(message.key)")
+        let generationText = currentGeneration().map(String.init) ?? "none"
+        let peripheralState = peripheral.map { String($0.state.rawValue) } ?? "none"
+        AppLogger.shared.write(
+            "BLE INITIALIZATION failed reason=\(message.key) phase=\(lifecycle) " +
+                "generation=\(generationText) peripheral_state=\(peripheralState)"
+        )
         state = .failed(message)
         resetSession(reason: .initializationFailed)
         scheduleReconnect(bypassCachedTarget: true)
