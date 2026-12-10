@@ -1,4 +1,5 @@
 import Foundation
+import Testing
 @testable import RemoteBuddy
 
 /// Virtual deadlines plus explicit delivery of callbacks already dequeued at cancellation.
@@ -49,8 +50,14 @@ final class ControlledTestScheduler: HIDRemoteScheduling {
         now = task.due
         task.fire()
     }
-    func runAll() {
-        for _ in 0..<100 where activeCount > 0 { runNext() }
+    func runAll(maxIterations: Int = 100, sourceLocation: SourceLocation = #_sourceLocation) {
+        for _ in 0..<maxIterations where activeCount > 0 { runNext() }
+        if activeCount > 0 {
+            Issue.record(
+                "ControlledTestScheduler.runAll() stopped after \(maxIterations) iterations with \(activeCount) active task(s) remaining",
+                sourceLocation: sourceLocation
+            )
+        }
     }
     func advance(to end: UInt64) {
         precondition(end >= now)
