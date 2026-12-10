@@ -50,11 +50,20 @@ class AppBundleTests(unittest.TestCase):
         path.chmod(0o755)
 
     def build(self, fail_sign=False):
+        # CI exposes a job-level APP_BUILD_SCRATCH_PATH pointing at the runner workspace.
+        # Inheriting it makes build-app.sh verify the CI's pre-populated Sparkle checkout
+        # against this fixture root, where Package.resolved is not copied. Isolate the
+        # fixture by dropping the override so scratch falls back to $root/.build/app-$ARCH.
+        env = {key: value for key, value in os.environ.items()
+               if key != 'APP_BUILD_SCRATCH_PATH'}
+        env.update({
+            'PATH': str(self.toolbin) + os.pathsep + os.environ['PATH'],
+            'BUDDY_BUILD_FIXTURE_BIN': str(self.compilerbin),
+            'BUILD_ARCH': 'arm64',
+            'BUDDY_BUILD_FIXTURE_FAIL_SIGN': '1' if fail_sign else '0',
+        })
         return subprocess.run(['bash', 'scripts/build-app.sh'], cwd=self.root,
-            env={**os.environ, 'PATH': str(self.toolbin) + os.pathsep + os.environ['PATH'],
-                 'BUDDY_BUILD_FIXTURE_BIN': str(self.compilerbin), 'BUILD_ARCH': 'arm64',
-                 'BUDDY_BUILD_FIXTURE_FAIL_SIGN': '1' if fail_sign else '0'},
-            capture_output=True, text=True)
+            env=env, capture_output=True, text=True)
 
     def test_rebuild_removes_retired_resources_and_frameworks(self):
         resource = self.root / 'Resources/retired.txt'

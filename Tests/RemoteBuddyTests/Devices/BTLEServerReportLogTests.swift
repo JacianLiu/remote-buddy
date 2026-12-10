@@ -943,4 +943,81 @@ struct BTLEServerReportLogTests {
             launchCount.withLock { $0 >= 7 }
         }
     }
+
+    @Test func releaseWithTargetIndicationSurvivesConcurrentNonTargetActivityAndLogsDrops() {
+        var attributor = BTLEServerReportLog.Attributor()
+        var drops: [(reason: String, reportID: UInt32, isRelease: Bool)] = []
+        let recordDrop: (String, BTLEServerReportLog.Report) -> Void = { reason, report in
+            drops.append((reason, report.reportID, report.data.allSatisfy { $0 == 0 }))
+        }
+
+        // 1. Held remote releases while an unrelated peripheral overlaps in pendingIndications.
+        _ = attributor.accept(indication(remote, at: 10.000), peripherals: [remote], onDrop: recordDrop)
+        #expect(
+            attributor.accept(report("1: {length = 1, bytes = 0x0d}", at: 10.010), peripherals: [remote], onDrop: recordDrop)
+                == .report(.init(peripheral: remote, reportID: 1, data: Data([0x0D])))
+        )
+        _ = attributor.accept(indication(keyboard, at: 10.100), peripherals: [remote], onDrop: recordDrop)
+        _ = attributor.accept(indication(remote, at: 10.120), peripherals: [remote], onDrop: recordDrop)
+        #expect(
+            attributor.accept(report("1: {length = 1, bytes = 0x00}", at: 10.130), peripherals: [remote], onDrop: recordDrop)
+                == .report(.init(peripheral: remote, reportID: 1, data: Data([0x00])))
+        )
+        #expect(drops.isEmpty)
+
+        // 2. Held remote releases with its own indication while another peripheral was active within 100 ms.
+        _ = attributor.accept(indication(remote, at: 20.000), peripherals: [remote], onDrop: recordDrop)
+        #expect(
+            attributor.accept(report("1: {length = 1, bytes = 0x0d}", at: 20.010), peripherals: [remote], onDrop: recordDrop)
+                == .report(.init(peripheral: remote, reportID: 1, data: Data([0x0D])))
+        )
+        _ = attributor.accept(indication(keyboard, at: 20.100), peripherals: [remote], onDrop: recordDrop)
+        // Keyboard's own report consumes keyboard's pending indication, leaving lastActivityByPeripheral[keyboard] fresh.
+        #expect(
+            attributor.accept(report("1: {length = 8, bytes = 0x0000000000000000}", at: 20.105), peripherals: [remote], onDrop: recordDrop)
+                == nil
+        )
+        _ = attributor.accept(indication(remote, at: 20.150), peripherals: [remote], onDrop: recordDrop)
+        #expect(
+            attributor.accept(report("1: {length = 1, bytes = 0x00}", at: 20.160), peripherals: [remote], onDrop: recordDrop)
+                == .report(.init(peripheral: remote, reportID: 1, data: Data([0x00])))
+        )
+        #expect(drops.isEmpty)
+
+        // 3. Two simultaneously held targets with overlapping release indications still drop and emit drop diagnostics.
+        _ = attributor.accept(indication(remote, at: 30.000), peripherals: [remote, secondRemote], onDrop: recordDrop)
+        #expect(
+            attributor.accept(report("1: {length = 1, bytes = 0x0d}", at: 30.010), peripherals: [remote, secondRemote], onDrop: recordDrop)
+                != nil
+        )
+        _ = attributor.accept(indication(secondRemote, at: 30.200), peripherals: [remote, secondRemote], onDrop: recordDrop)
+        #expect(
+            attributor.accept(report("1: {length = 1, bytes = 0x0c}", at: 30.210), peripherals: [remote, secondRemote], onDrop: recordDrop)
+                != nil
+        )
+        _ = attributor.accept(indication(remote, at: 30.400), peripherals: [remote, secondRemote], onDrop: recordDrop)
+        _ = attributor.accept(indication(secondRemote, at: 30.410), peripherals: [remote, secondRemote], onDrop: recordDrop)
+        #expect(
+            attributor.accept(report("1: {length = 1, bytes = 0x00}", at: 30.420), peripherals: [remote, secondRemote], onDrop: recordDrop)
+                == nil
+        )
+        #expect(drops.last?.reason == "ambiguous_indications")
+        #expect(drops.last?.reportID == 1)
+        #expect(drops.last?.isRelease == true)
+
+        // 4. Dispatch-less release after taint drops and reports reason=tainted_by_other_peripheral.
+        _ = attributor.accept(indication(remote, at: 45.000), peripherals: [remote], onDrop: recordDrop)
+        #expect(
+            attributor.accept(report("1: {length = 1, bytes = 0x0d}", at: 45.010), peripherals: [remote], onDrop: recordDrop)
+                != nil
+        )
+        _ = attributor.accept(indication(keyboard, at: 45.200), peripherals: [remote], onDrop: recordDrop)
+        #expect(
+            attributor.accept(report("1: {length = 1, bytes = 0x00}", at: 45.350), peripherals: [remote], onDrop: recordDrop)
+                == nil
+        )
+        #expect(drops.last?.reason == "tainted_by_other_peripheral")
+        #expect(drops.last?.reportID == 1)
+        #expect(drops.last?.isRelease == true)
+    }
 }

@@ -232,7 +232,11 @@ enum BTLEServerReportLog {
             }
         }
 
-        mutating func accept(_ line: Line, peripherals: Set<UUID>) -> AttributedEvent? {
+        mutating func accept(
+            _ line: Line,
+            peripherals: Set<UUID>,
+            onDrop: ((_ reason: String, _ report: Report) -> Void)? = nil
+        ) -> AttributedEvent? {
             switch line {
             case let .indication(peripheral, timestamp):
                 pruneExpired(before: timestamp, peripherals: peripherals)
@@ -280,6 +284,7 @@ enum BTLEServerReportLog {
                     let delta = timestamp - $0.timestamp
                     return delta >= -0.005 && delta <= BTLEServerReportLog.attributionWindow
                 }
+                let isRelease = report.data.allSatisfy { $0 == 0 }
                 guard BTLEServerReportLog.isValidG9N9NShortReport(report) else {
                     if valid.count == 1, !peripherals.contains(valid[0].peripheral) {
                         if let removeIndex = pendingIndications.firstIndex(where: {
@@ -296,6 +301,29 @@ enum BTLEServerReportLog {
                     let distinct = Set(valid.map(\.peripheral))
                     if distinct.count > 1 {
                         pendingIndications.removeAll()
+                        // An all-zero release cannot trigger a button action. If exactly one
+                        // held target peripheral is among the concurrent indications and matches
+                        // the release shape, clear its held state rather than risking a stuck repeat.
+                        if isRelease {
+                            let matchingHeldTargets = distinct.filter { peripheral in
+                                guard peripherals.contains(peripheral),
+                                      let held = heldByPeripheral[peripheral]
+                                else { return false }
+                                return held.reportID == report.reportID &&
+                                    (1...held.maxLength).contains(report.data.count)
+                            }
+                            if matchingHeldTargets.count == 1, let target = matchingHeldTargets.first {
+                                heldByPeripheral.removeValue(forKey: target)
+                                return .report(AttributedReport(
+                                    peripheral: target,
+                                    reportID: report.reportID,
+                                    data: report.data
+                                ))
+                            }
+                        }
+                        if !heldByPeripheral.isEmpty || distinct.contains(where: { peripherals.contains($0) }) {
+                            onDrop?("ambiguous_indications", report)
+                        }
                         return nil
                     }
                     let matched = valid[0]
@@ -304,10 +332,28 @@ enum BTLEServerReportLog {
                     }) {
                         pendingIndications.remove(at: removeIndex)
                     }
-                    guard !hasConcurrentActivity(fromOtherThan: matched.peripheral, around: timestamp),
-                          lastUnattributedReportAt.map({ abs(timestamp - $0) > BTLEServerReportLog.attributionWindow }) ?? true,
-                          peripherals.contains(matched.peripheral)
-                    else { return nil }
+                    guard peripherals.contains(matched.peripheral) else {
+                        return nil
+                    }
+                    let hasOtherActivity = hasConcurrentActivity(fromOtherThan: matched.peripheral, around: timestamp)
+                    let hasUnattributedTaint = lastUnattributedReportAt.map {
+                        abs(timestamp - $0) <= BTLEServerReportLog.attributionWindow
+                    } ?? false
+                    if hasOtherActivity || hasUnattributedTaint {
+                        if isRelease,
+                           let held = heldByPeripheral[matched.peripheral],
+                           held.reportID == report.reportID,
+                           (1...held.maxLength).contains(report.data.count) {
+                            heldByPeripheral.removeValue(forKey: matched.peripheral)
+                            return .report(AttributedReport(
+                                peripheral: matched.peripheral,
+                                reportID: report.reportID,
+                                data: report.data
+                            ))
+                        }
+                        onDrop?(hasOtherActivity ? "concurrent_peripheral_activity" : "unattributed_report_taint", report)
+                        return nil
+                    }
                     track(report, for: matched.peripheral, at: timestamp)
                     return .report(AttributedReport(
                         peripheral: matched.peripheral,
@@ -315,19 +361,34 @@ enum BTLEServerReportLog {
                         data: report.data
                     ))
                 }
-                guard report.data.allSatisfy({ $0 == 0 }) else {
+                guard isRelease else {
                     recordUnattributedReportTaint(at: timestamp)
+                    if !heldByPeripheral.isEmpty {
+                        onDrop?("missing_indication", report)
+                    }
                     return nil
                 }
                 guard heldByPeripheral.count == 1,
                       let (candidate, held) = heldByPeripheral.first,
-                      peripherals.contains(candidate),
-                      !held.taintedByOtherPeripheral,
-                      held.reportID == report.reportID,
+                      peripherals.contains(candidate)
+                else {
+                    if heldByPeripheral.count > 1 {
+                        onDrop?("multiple_held_targets", report)
+                    }
+                    return nil
+                }
+                guard !held.taintedByOtherPeripheral else {
+                    onDrop?("tainted_by_other_peripheral", report)
+                    return nil
+                }
+                guard held.reportID == report.reportID,
                       (1...held.maxLength).contains(report.data.count),
                       timestamp >= held.pressedAt,
                       timestamp - held.pressedAt <= Self.maxMissingDispatchReleaseWindow
-                else { return nil }
+                else {
+                    onDrop?("held_state_mismatch", report)
+                    return nil
+                }
                 heldByPeripheral.removeValue(forKey: candidate)
                 return .report(AttributedReport(
                     peripheral: candidate,
@@ -668,7 +729,13 @@ final class BTLEServerReportLogSource: @unchecked Sendable {
                       let parsed = BTLEServerReportLog.parse(ndjsonLine: line)
                 else { return }
                 let targets = targetPeripherals.withLock { $0 }
-                guard let event = attributor.accept(parsed, peripherals: targets) else { return }
+                guard let event = attributor.accept(parsed, peripherals: targets, onDrop: { reason, report in
+                    let isRelease = report.data.allSatisfy { $0 == 0 }
+                    self.diagnosticLogger(
+                        "HID BTLE_LOG report_dropped reason=\(reason) id=\(report.reportID) " +
+                            "bytes=\(report.data.count) release=\(isRelease)"
+                    )
+                }) else { return }
                 guard state.withLock({ $0.id == streamID }) else { return }
                 switch event {
                 case let .report(attributed):
