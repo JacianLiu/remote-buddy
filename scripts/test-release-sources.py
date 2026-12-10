@@ -54,7 +54,12 @@ class ReleaseSourcesTests(unittest.TestCase):
         return subprocess.run(['git', *args], cwd=self.root, check=True, capture_output=True)
 
     def package(self, *arguments, tag='v26-10-11.001', extra_env=None):
-        env = {**os.environ, 'RELEASE_TAG': tag, 'BUILD_ARCH': 'arm64'}
+        # CI exposes a job-level APP_BUILD_SCRATCH_PATH pointing at the runner workspace,
+        # while every fixture here is built under the temp root's .build/app-$BUILD_ARCH.
+        # Drop the inherited value so the default cases exercise the script's fallback path;
+        # cases that need a custom scratch path pass it explicitly via extra_env.
+        env = {key: value for key, value in os.environ.items() if key != 'APP_BUILD_SCRATCH_PATH'}
+        env.update({'RELEASE_TAG': tag, 'BUILD_ARCH': 'arm64'})
         if extra_env:
             env.update(extra_env)
         return subprocess.run(['bash', 'scripts/build-release-sources.sh', *arguments], cwd=self.root,
