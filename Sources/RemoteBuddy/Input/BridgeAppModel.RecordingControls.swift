@@ -225,6 +225,43 @@ extension BridgeAppModel {
             bridgeID: identifier,
             isRollover: preserveSessionTimers
         )
+        let settleDelay = G9N9NSmartToggleState.remainingReopenSettleDelay(
+            lastStreamStopAt: bridge.lastVoiceStopAt,
+            now: bridge.nowUptime()
+        )
+        guard settleDelay > 0 else {
+            dispatchG9N9NSmartToggleReopen(
+                bridge: bridge,
+                generation: generation,
+                preserveSessionTimers: preserveSessionTimers
+            )
+            return
+        }
+        AppLogger.shared.write(
+            "G9N9N SMART_TOGGLE reopen_scheduled delay_ms=\(Int((settleDelay * 1_000).rounded())) " +
+                "generation=\(generation) rollover=\(preserveSessionTimers)"
+        )
+        smartToggle.reopenDelayTimer = scheduleSmartToggle(settleDelay) { [weak self] in
+            guard let self,
+                  self.smartToggle.isAwaitingReopen,
+                  self.smartToggle.generation == generation,
+                  self.smartToggle.bridge === bridge,
+                  bridge.deviceIdentifier == identifier
+            else { return }
+            self.smartToggle.reopenDelayTimer = nil
+            self.dispatchG9N9NSmartToggleReopen(
+                bridge: bridge,
+                generation: generation,
+                preserveSessionTimers: preserveSessionTimers
+            )
+        }
+    }
+
+    private func dispatchG9N9NSmartToggleReopen(
+        bridge: BluetoothRemoteBridge,
+        generation: UInt64,
+        preserveSessionTimers: Bool
+    ) {
         let opened = bridge.requestMicrophoneOpen()
         AppLogger.shared.write(
             "G9N9N SMART_TOGGLE awaiting_reopen opened=\(opened) generation=\(generation) " +

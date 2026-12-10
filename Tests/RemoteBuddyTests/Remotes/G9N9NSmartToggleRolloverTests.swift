@@ -60,7 +60,7 @@ extension G9N9NSmartToggleTests {
             bridge.stop()
         }
 
-        // Short tap on 0x011B -> delayed zero-audio stop -> hands-free reopen at t=2_320.
+        // Short tap on 0x011B -> delayed zero-audio stop -> hands-free reopen at t=2_440.
         bridge.simulateControlPacketForTesting(Data([0x04, 0x03, 0x02, 0x01]))
         await flushAudio()
         clock.advance(to: 2_290)
@@ -69,32 +69,35 @@ extension G9N9NSmartToggleTests {
         #expect(model.smartToggle.isAwaitingReopen)
         #expect(keyEdges() == [true, false])
 
-        clock.advance(to: 2_320)
+        clock.advance(to: 2_440)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
         #expect(model.smartToggle.phase == .handsFreeActive(bridgeID: bridge.deviceIdentifier!))
 
-        // Just before 55s rollover (2_320 + 55_000 = 57_320): no MIC_CLOSE yet.
-        clock.advance(to: 57_319)
+        // Just before 55s rollover (2_440 + 55_000 = 57_440): no MIC_CLOSE yet.
+        clock.advance(to: 57_439)
         #expect(!model.smartToggle.state.isRollingOverSegment)
         #expect(!writtenCommands().contains(Data([0x0D, 0x00])))
 
         // At 55s: proactively sends MIC_CLOSE (0D 00) without sending a tap stop shortcut.
-        clock.advance(to: 57_320)
+        clock.advance(to: 57_440)
         #expect(model.smartToggle.state.isRollingOverSegment)
         #expect(writtenCommands().last == Data([0x0D, 0x00]))
         #expect(keyEdges() == [true, false])
 
-        // Hardware confirms AUDIO_STOP (00 00) -> immediately reopens via MIC_OPEN (0C 00).
-        clock.advance(to: 57_350)
+        // Hardware confirms AUDIO_STOP (00 00) -> reopens via MIC_OPEN (0C 00) after 120ms settle delay.
+        clock.advance(to: 57_470)
         bridge.simulateControlPacketForTesting(Data([0x00, 0x00]))
         await flushAudio()
         #expect(model.smartToggle.isAwaitingReopen)
+        #expect(writtenCommands().last == Data([0x0D, 0x00]))
+
+        clock.advance(to: 57_590)
         #expect(writtenCommands().last == Data([0x0C, 0x00]))
         #expect(keyEdges() == [true, false])
 
         // Hardware answers AUDIO_START (04 00 02 00) -> back to handsFreeActive without duplicate tap.
-        clock.advance(to: 57_380)
+        clock.advance(to: 57_620)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
         #expect(model.smartToggle.phase == .handsFreeActive(bridgeID: bridge.deviceIdentifier!))
@@ -131,16 +134,16 @@ extension G9N9NSmartToggleTests {
         clock.advance(to: 2_290)
         bridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
         await flushAudio()
-        clock.advance(to: 2_320)
+        clock.advance(to: 2_440)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
 
         // Trigger 55s rollover.
-        clock.advance(to: 57_320)
+        clock.advance(to: 57_440)
         #expect(model.smartToggle.state.isRollingOverSegment)
 
         // User presses voice key before 00 00 arrives -> must transition to closing, not reopen.
-        clock.advance(to: 57_335)
+        clock.advance(to: 57_455)
         bridge.simulateControlPacketForTesting(Data([0x08]))
         guard case .closing = model.smartToggle.phase else {
             Issue.record("Expected closing phase when second press arrives during rollover")
@@ -148,7 +151,7 @@ extension G9N9NSmartToggleTests {
         }
 
         let commandCountBeforeStop = writtenCommands().count
-        clock.advance(to: 57_350)
+        clock.advance(to: 57_470)
         bridge.simulateControlPacketForTesting(Data([0x00, 0x00]))
         await flushAudio()
         #expect(!model.smartToggle.isActive)
@@ -171,11 +174,11 @@ extension G9N9NSmartToggleTests {
         clock.advance(to: 1_200)
         bridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
         await flushAudio()
-        clock.advance(to: 1_230)
+        clock.advance(to: 1_350)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
 
-        clock.advance(to: 61_230)
+        clock.advance(to: 61_350)
         #expect(model.smartToggle.phase == .handsFreeActive(bridgeID: bridge.deviceIdentifier!))
         #expect(!writtenCommands().contains(Data([0x0D, 0x00])))
     }
@@ -201,7 +204,7 @@ extension G9N9NSmartToggleTests {
         silentClock.advance(to: 2_290)
         silentBridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
         await flushSilent()
-        silentClock.advance(to: 2_320)
+        silentClock.advance(to: 2_440)
         silentBridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushSilent()
         #expect(silentKeyEdges() == [true, false])
@@ -209,13 +212,13 @@ extension G9N9NSmartToggleTests {
         // Audio received at t=3.0s, then 60s silence notice fires at t=63.0s.
         silentModel.voiceSilenceNoticeTracker.audioReceived(at: 3.0)
 
-        // First rollover at t=57_320.
-        silentClock.advance(to: 57_320)
+        // First rollover at t=57_440.
+        silentClock.advance(to: 57_440)
         #expect(silentModel.smartToggle.state.isRollingOverSegment)
-        silentClock.advance(to: 57_350)
+        silentClock.advance(to: 57_470)
         silentBridge.simulateControlPacketForTesting(Data([0x00, 0x00]))
         await flushSilent()
-        silentClock.advance(to: 57_380)
+        silentClock.advance(to: 57_620)
         silentBridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushSilent()
 
@@ -224,37 +227,37 @@ extension G9N9NSmartToggleTests {
         #expect(silentModel.evaluateVoiceSilenceNotice(now: 63.0))
         #expect(silentModel.voiceSilenceNoticeTracker.didPresent)
 
-        // Second rollover at t=57_380 + 55_000 = 112_380.
-        silentClock.advance(to: 112_380)
+        // Second rollover at t=57_620 + 55_000 = 112_620.
+        silentClock.advance(to: 112_620)
         #expect(silentModel.smartToggle.state.isRollingOverSegment)
-        silentClock.advance(to: 112_410)
+        silentClock.advance(to: 112_650)
         silentBridge.simulateControlPacketForTesting(Data([0x00, 0x00]))
         await flushSilent()
-        silentClock.advance(to: 112_440)
+        silentClock.advance(to: 112_800)
         silentBridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushSilent()
 
-        // Third rollover at t=112_440 + 55_000 = 167_440.
-        silentClock.advance(to: 167_440)
+        // Third rollover at t=112_800 + 55_000 = 167_800.
+        silentClock.advance(to: 167_800)
         #expect(silentModel.smartToggle.state.isRollingOverSegment)
-        silentClock.advance(to: 167_470)
+        silentClock.advance(to: 167_830)
         silentBridge.simulateControlPacketForTesting(Data([0x00, 0x00]))
         await flushSilent()
-        silentClock.advance(to: 167_500)
+        silentClock.advance(to: 167_980)
         silentBridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushSilent()
 
-        // Original 3-minute deadline fires at t=2_320 + 180_000 = 182_320 (not extended by rollovers).
-        silentClock.advance(to: 182_320)
+        // Original 3-minute deadline fires at t=2_440 + 180_000 = 182_440 (not extended by rollovers).
+        silentClock.advance(to: 182_440)
         guard case .closing = silentModel.smartToggle.phase else {
             Issue.record("Expected closing phase on original 3-minute safe_timeout")
             return
         }
         #expect(silentCommands().last == Data([0x0D, 0x00]))
-        silentClock.advance(to: 182_350)
+        silentClock.advance(to: 182_470)
         silentBridge.simulateControlPacketForTesting(Data([0x00, 0x00]))
         await flushSilent()
-        silentClock.advance(to: 183_000)
+        silentClock.advance(to: 183_120)
         #expect(!silentModel.smartToggle.isActive)
         #expect(!silentModel.isStreaming)
         #expect(silentKeyEdges() == [true, false])
@@ -277,16 +280,16 @@ extension G9N9NSmartToggleTests {
         activeClock.advance(to: 1_300)
         activeBridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
         await flushActive()
-        activeClock.advance(to: 1_330)
+        activeClock.advance(to: 1_450)
         activeBridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushActive()
         #expect(activeKeyEdges() == [true, false])
         #expect(!activeModel.voiceSilenceNoticeTracker.didPresent)
 
-        activeClock.advance(to: 181_330)
+        activeClock.advance(to: 181_450)
         activeBridge.simulateControlPacketForTesting(Data([0x00, 0x00]))
         await flushActive()
-        activeClock.advance(to: 182_000)
+        activeClock.advance(to: 182_120)
         #expect(!activeModel.smartToggle.isActive)
         #expect(!activeModel.isStreaming)
         #expect(activeKeyEdges() == [true, false, true, false])
@@ -311,7 +314,7 @@ extension G9N9NSmartToggleTests {
         clock.advance(to: 1_300)
         bridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
         await flushAudio()
-        clock.advance(to: 1_330)
+        clock.advance(to: 1_450)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
         #expect(keyEdges() == [true, false])
@@ -322,16 +325,16 @@ extension G9N9NSmartToggleTests {
         #expect(model.evaluateVoiceSilenceNotice(now: 63.0))
         #expect(model.voiceSilenceNoticeTracker.didPresent)
 
-        // User resumes speaking at t=150.0s (within 60s of the 181.33s safe_timeout).
+        // User resumes speaking at t=150.0s (within 60s of the 181.45s safe_timeout).
         clock.advance(to: 150_000)
         model.bluetoothBridge(bridge, didDecode: [300, -280, 220])
-        #expect(!model.voiceSilenceNoticeTracker.isCurrentlySilent(now: 181.33))
+        #expect(!model.voiceSilenceNoticeTracker.isCurrentlySilent(now: 181.45))
 
         // At safe_timeout, audio was recent so stop tap MUST still be emitted.
-        clock.advance(to: 181_330)
+        clock.advance(to: 181_450)
         bridge.simulateControlPacketForTesting(Data([0x00, 0x00]))
         await flushAudio()
-        clock.advance(to: 182_000)
+        clock.advance(to: 182_120)
         #expect(!model.smartToggle.isActive)
         #expect(!model.isStreaming)
         #expect(keyEdges() == [true, false, true, false])
@@ -354,22 +357,25 @@ extension G9N9NSmartToggleTests {
         clock.advance(to: 2_290)
         bridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
         await flushAudio()
-        clock.advance(to: 2_320)
+        clock.advance(to: 2_440)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
 
         // 55s rollover sends MIC_CLOSE; remote answers with 00 02 (remoteNotification).
-        clock.advance(to: 57_320)
+        clock.advance(to: 57_440)
         #expect(model.smartToggle.state.isRollingOverSegment)
         #expect(writtenCommands().last == Data([0x0D, 0x00]))
 
-        clock.advance(to: 57_350)
+        clock.advance(to: 57_470)
         bridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
         await flushAudio()
         #expect(model.smartToggle.phase == .awaitingReopen(bridgeID: bridge.deviceIdentifier!, isRollover: true))
+        #expect(writtenCommands().last == Data([0x0D, 0x00]))
+
+        clock.advance(to: 57_590)
         #expect(writtenCommands().last == Data([0x0C, 0x00]))
 
-        clock.advance(to: 57_380)
+        clock.advance(to: 57_620)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
         #expect(model.smartToggle.phase == .handsFreeActive(bridgeID: bridge.deviceIdentifier!))
@@ -394,7 +400,7 @@ extension G9N9NSmartToggleTests {
         clock.advance(to: 2_290)
         bridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
         await flushAudio()
-        clock.advance(to: 2_320)
+        clock.advance(to: 2_440)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
 
@@ -405,11 +411,11 @@ extension G9N9NSmartToggleTests {
         #expect(!bridge.streaming)
         let commandsBeforeRollover = writtenCommands().count
 
-        clock.advance(to: 57_320)
+        clock.advance(to: 57_440)
         #expect(model.smartToggle.phase == .awaitingReopen(bridgeID: bridge.deviceIdentifier!, isRollover: true))
         #expect(Array(writtenCommands().dropFirst(commandsBeforeRollover)) == [Data([0x0C, 0x00])])
 
-        clock.advance(to: 57_350)
+        clock.advance(to: 57_470)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
         #expect(model.smartToggle.phase == .handsFreeActive(bridgeID: bridge.deviceIdentifier!))

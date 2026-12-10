@@ -242,16 +242,19 @@ struct G9N9NSmartToggleTests {
         bridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
         await flushAudio()
         #expect(model.smartToggle.isAwaitingReopen)
+        #expect(writtenCommands().isEmpty)
+
+        clock.advance(to: 1_254)
         #expect(writtenCommands() == [Data([0x0C, 0x00])])
 
         // No answer to Playback mode: Capture mode is sent once after the fallback delay.
-        clock.advance(to: 2_133)
+        clock.advance(to: 2_253)
         #expect(writtenCommands() == [Data([0x0C, 0x00])])
-        clock.advance(to: 2_134)
+        clock.advance(to: 2_254)
         #expect(writtenCommands() == [Data([0x0C, 0x00]), Data([0x0C, 0x01])])
 
         // The answer carries reason 0x03 and a fresh id; it must reopen, not count as a second press.
-        clock.advance(to: 2_180)
+        clock.advance(to: 2_300)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x03, 0x02, 0x38]))
         await flushAudio()
         #expect(model.smartToggle.phase == .handsFreeActive(bridgeID: bridge.deviceIdentifier!))
@@ -259,7 +262,7 @@ struct G9N9NSmartToggleTests {
         #expect(keyEdges() == [true])
 
         // Keepalive addresses the host-opened stream as 0x00.
-        clock.advance(to: 12_180)
+        clock.advance(to: 12_300)
         #expect(writtenCommands().last == Data([0x0E, 0x00]))
 
         // Second press arrives as a new physical AUDIO_START (no 0x08), then its release.
@@ -311,14 +314,17 @@ struct G9N9NSmartToggleTests {
         bridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
         await flushAudio()
         #expect(model.smartToggle.isAwaitingReopen)
+        #expect(writtenCommands().isEmpty)
+
+        clock.advance(to: 1_254)
         #expect(writtenCommands() == [Data([0x0C, 0x00])])
 
         // Capture-mode fallback is sent 1 s after the unanswered playback-mode open.
-        clock.advance(to: 2_134)
+        clock.advance(to: 2_254)
         #expect(writtenCommands() == [Data([0x0C, 0x00]), Data([0x0C, 0x01])])
 
         // The reason-0x03 answer arrives after the old 250 ms window but within 1.5 s.
-        clock.advance(to: 2_134 + UInt64(answerDelayMs))
+        clock.advance(to: 2_254 + UInt64(answerDelayMs))
         bridge.simulateControlPacketForTesting(Data([0x04, 0x03, 0x02, 0x38]))
         await flushAudio()
 
@@ -342,7 +348,8 @@ struct G9N9NSmartToggleTests {
         clock.advance(to: 1_200)
         bridge.simulateControlPacketForTesting(Data([0x00]))
         await flushAudio()
-        clock.advance(to: 1_226)
+        clock.advance(to: 1_320)
+        clock.advance(to: 1_346)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
         clock.advance(to: 5_000)
@@ -366,7 +373,7 @@ struct G9N9NSmartToggleTests {
         #expect(model.voiceKeyLatch.isHeld)
         #expect(keyEdges() == [true])
 
-        // 2. Quick release at +250ms (< 0.7s): 0x00 does NOT release key or stop dictation; sends 0x0C 00.
+        // 2. Quick release at +250ms (< 0.7s): 0x00 does NOT release key or stop dictation; schedules 0x0C 00 after settle delay.
         clock.advance(to: 1_250)
         bridge.simulateControlPacketForTesting(Data([0x00]))
         await flushAudio()
@@ -375,10 +382,13 @@ struct G9N9NSmartToggleTests {
         #expect(model.shouldKeepVirtualAudioActive)
         #expect(model.voiceKeyLatch.isHeld)
         #expect(keyEdges() == [true])
+        #expect(writtenCommands().isEmpty)
+
+        clock.advance(to: 1_370)
         #expect(writtenCommands() == [Data([0x0C, 0x00])])
 
         // 3. Hardware responds with 04 00 02 00: enters handsFreeActive without re-pressing key.
-        clock.advance(to: 1_280)
+        clock.advance(to: 1_400)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
         guard case .handsFreeActive = model.smartToggle.phase else {
@@ -424,7 +434,7 @@ struct G9N9NSmartToggleTests {
         bridge.simulateControlPacketForTesting(Data([0x00]))
         await flushAudio()
         #expect(model.smartToggle.isAwaitingReopen)
-        clock.advance(to: 1_230)
+        clock.advance(to: 1_350)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
         #expect(model.smartToggle.phase == .handsFreeActive(bridgeID: bridge.deviceIdentifier!))
@@ -511,10 +521,11 @@ struct G9N9NSmartToggleTests {
         bridge.simulateControlPacketForTesting(Data([0x00]))
         await flushAudio()
         #expect(model.smartToggle.isAwaitingReopen)
+        clock.advance(to: 1_320)
         #expect(writtenCommands() == [Data([0x0C, 0x00])])
 
         // Second press 0x08 arrives before 04 00 02: immediately stops session and sends 0x0D 01.
-        clock.advance(to: 1_220)
+        clock.advance(to: 1_340)
         bridge.simulateControlPacketForTesting(Data([0x08]))
         #expect(!model.smartToggle.isActive)
         #expect(!model.isStreaming)
@@ -522,7 +533,7 @@ struct G9N9NSmartToggleTests {
         #expect(writtenCommands() == [Data([0x0C, 0x00]), Data([0x0D, 0x01])])
 
         // Late 04 00 02 00 from the cancelled 0x0C open must be rejected & closed without restarting.
-        clock.advance(to: 1_250)
+        clock.advance(to: 1_370)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
         #expect(!model.isStreaming)
@@ -550,11 +561,14 @@ struct G9N9NSmartToggleTests {
         bridge.simulateControlPacketForTesting(Data([0x00]))
         await flushAudio()
         #expect(model.smartToggle.isAwaitingReopen)
-        #expect(writtenCommands() == [Data([0x0C, 0x00])])
+        #expect(writtenCommands().isEmpty)
         #expect(keyEdges() == [true, false])
 
+        clock.advance(to: 1_420)
+        #expect(writtenCommands() == [Data([0x0C, 0x00])])
+
         // Hands-free reopen succeeds without sending a duplicate start tap.
-        clock.advance(to: 1_330)
+        clock.advance(to: 1_450)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
         clock.advance(to: 1_600)
@@ -585,7 +599,7 @@ struct G9N9NSmartToggleTests {
         bridge.simulateControlPacketForTesting(Data([0x00]))
         await flushAudio()
         #expect(model.smartToggle.isAwaitingReopen)
-        clock.advance(to: 1_230)
+        clock.advance(to: 1_350)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
         #expect(model.smartToggle.phase == .handsFreeActive(bridgeID: bridge.deviceIdentifier!))
@@ -643,11 +657,14 @@ struct G9N9NSmartToggleTests {
         await flushAudio()
 
         #expect(model.smartToggle.isAwaitingReopen)
-        #expect(writtenCommands() == [Data([0x0C, 0x00])])
+        #expect(writtenCommands().isEmpty)
         #expect(model.voiceKeyLatch.isHeld)
         #expect(keyEdges() == [true])
 
-        clock.advance(to: 2_320)
+        clock.advance(to: 2_410)
+        #expect(writtenCommands() == [Data([0x0C, 0x00])])
+
+        clock.advance(to: 2_440)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
         guard case .handsFreeActive = model.smartToggle.phase else {
@@ -737,7 +754,7 @@ struct G9N9NSmartToggleTests {
         clock.advance(to: 1_200)
         bridge.simulateControlPacketForTesting(Data([0x00]))
         await flushAudio()
-        clock.advance(to: 1_230)
+        clock.advance(to: 1_350)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
 
@@ -768,7 +785,7 @@ struct G9N9NSmartToggleTests {
         clock.advance(to: 1_200)
         bridge.simulateControlPacketForTesting(Data([0x00]))
         await flushAudio()
-        clock.advance(to: 1_230)
+        clock.advance(to: 1_350)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
 
@@ -807,9 +824,12 @@ struct G9N9NSmartToggleTests {
         shortBridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
         await flushShort()
         #expect(shortModel.smartToggle.isAwaitingReopen)
+        #expect(shortCommands() == [Data([0x0C, 0x00])])
+
+        shortClock.advance(to: 2_020)
         #expect(shortCommands() == [Data([0x0C, 0x00]), Data([0x0C, 0x00])])
 
-        shortClock.advance(to: 1_930)
+        shortClock.advance(to: 2_050)
         shortBridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushShort()
         guard case .handsFreeActive = shortModel.smartToggle.phase else {
@@ -853,15 +873,18 @@ struct G9N9NSmartToggleTests {
         #expect(model.smartToggle.isActive)
         #expect(keyEdges() == [true])
 
-        // Quick release at +282ms sends 00 02 -> reopens with MIC_OPEN (0C 00)
+        // Quick release at +282ms sends 00 02 -> schedules MIC_OPEN (0C 00) after settle delay
         clock.advance(to: 1_282)
         bridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
         await flushAudio()
         #expect(model.smartToggle.isAwaitingReopen)
+        #expect(writtenCommands().isEmpty)
+
+        clock.advance(to: 1_402)
         #expect(writtenCommands() == [Data([0x0C, 0x00])])
 
         // Remote answers 04 00 02 00 -> enters handsFreeActive
-        clock.advance(to: 1_313)
+        clock.advance(to: 1_433)
         bridge.simulateControlPacketForTesting(Data([0x04, 0x00, 0x02, 0x00]))
         await flushAudio()
         guard case .handsFreeActive = model.smartToggle.phase else {
@@ -926,5 +949,81 @@ struct G9N9NSmartToggleTests {
         #expect(!model.smartToggle.isActive)
         #expect(!model.isStreaming)
         #expect(keyEdges() == [true, false])
+    }
+
+    @Test func remainingReopenSettleDelayRespectsElapsedTimeSinceStop() {
+        #expect(G9N9NSmartToggleState.remainingReopenSettleDelay(lastStreamStopAt: nil, now: 10.0) == 0)
+        #expect(abs(G9N9NSmartToggleState.remainingReopenSettleDelay(lastStreamStopAt: 10.0, now: 10.0) - 0.12) < 0.000_001)
+        #expect(abs(G9N9NSmartToggleState.remainingReopenSettleDelay(lastStreamStopAt: 10.0, now: 10.05) - 0.07) < 0.000_001)
+        #expect(G9N9NSmartToggleState.remainingReopenSettleDelay(lastStreamStopAt: 10.0, now: 10.12) == 0)
+        #expect(G9N9NSmartToggleState.remainingReopenSettleDelay(lastStreamStopAt: 10.0, now: 10.25) == 0)
+    }
+
+    @Test func smartToggleDelaysMicOpenAfterStreamStopAndCancelsOnSecondPressDuringSettleWindow() async throws {
+        // 1. After ATVV STREAM STOP, MIC_OPEN stays deferred for the full 120ms settle window
+        //    and the 5s reopenTimeout starts once MIC_OPEN is actually written.
+        let fixture = try makeSmartToggleFixture(voiceButtonMode: .smartToggle)
+        let (model, bridge, clock, flushAudio, _, writtenCommands, keyEdges) = fixture
+        defer {
+            model.started = false
+            bridge.stop()
+        }
+
+        bridge.simulateControlPacketForTesting(Data([0x04, 0x03, 0x02, 0x5F]))
+        await flushAudio()
+        clock.advance(to: 1_250)
+        bridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
+        await flushAudio()
+
+        #expect(model.smartToggle.isAwaitingReopen)
+        #expect(model.smartToggle.reopenDelayTimer != nil)
+        #expect(model.smartToggle.reopenTimer == nil)
+        #expect(writtenCommands().isEmpty)
+
+        clock.advance(to: 1_369)
+        #expect(writtenCommands().isEmpty)
+        #expect(model.smartToggle.isAwaitingReopen)
+
+        clock.advance(to: 1_370)
+        #expect(writtenCommands() == [Data([0x0C, 0x00])])
+        #expect(model.smartToggle.reopenDelayTimer == nil)
+        #expect(model.smartToggle.reopenTimer != nil)
+
+        // 1s capture-mode fallback and 5s reopen timeout both count from 1_370 (when MIC_OPEN was sent).
+        clock.advance(to: 2_369)
+        #expect(writtenCommands() == [Data([0x0C, 0x00])])
+        clock.advance(to: 2_370)
+        #expect(writtenCommands() == [Data([0x0C, 0x00]), Data([0x0C, 0x01])])
+        clock.advance(to: 6_250)
+        #expect(model.smartToggle.isAwaitingReopen)
+        clock.advance(to: 6_370)
+        #expect(!model.smartToggle.isActive)
+        #expect(writtenCommands() == [Data([0x0C, 0x00]), Data([0x0C, 0x01]), Data([0x0D, 0x5F])])
+        #expect(keyEdges() == [true, false])
+
+        // 2. Second press (0x08) during the 120ms settle window cancels the deferred MIC_OPEN cleanly.
+        let cancelFixture = try makeSmartToggleFixture(voiceButtonMode: .smartToggle)
+        let (cancelModel, cancelBridge, cancelClock, flushCancel, _, cancelCommands, cancelKeyEdges) = cancelFixture
+        defer {
+            cancelModel.started = false
+            cancelBridge.stop()
+        }
+
+        cancelBridge.simulateControlPacketForTesting(Data([0x04, 0x03, 0x02, 0x5F]))
+        await flushCancel()
+        cancelClock.advance(to: 1_250)
+        cancelBridge.simulateControlPacketForTesting(Data([0x00, 0x02]))
+        await flushCancel()
+        #expect(cancelModel.smartToggle.isAwaitingReopen)
+        #expect(cancelCommands().isEmpty)
+
+        cancelClock.advance(to: 1_310)
+        cancelBridge.simulateControlPacketForTesting(Data([0x08]))
+        #expect(!cancelModel.smartToggle.isActive)
+        #expect(cancelModel.smartToggle.reopenDelayTimer == nil)
+        #expect(cancelKeyEdges() == [true, false])
+
+        cancelClock.advance(to: 1_500)
+        #expect(cancelCommands().isEmpty)
     }
 }

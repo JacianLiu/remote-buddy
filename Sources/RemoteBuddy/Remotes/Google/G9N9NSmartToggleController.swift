@@ -4,6 +4,7 @@ import Foundation
 final class G9N9NSmartToggleController {
     var state = G9N9NSmartToggleState()
     weak var bridge: BluetoothRemoteBridge?
+    var reopenDelayTimer: ScheduledOperation?
     var reopenTimer: ScheduledOperation?
     var deadlineTimer: ScheduledOperation?
     var segmentRolloverTimer: ScheduledOperation?
@@ -18,6 +19,8 @@ final class G9N9NSmartToggleController {
     var sessionGeneration: UInt64 { state.sessionGeneration }
 
     func cancelSegmentTimers() {
+        reopenDelayTimer?.cancel()
+        reopenDelayTimer = nil
         reopenTimer?.cancel()
         reopenTimer = nil
         segmentRolloverTimer?.cancel()

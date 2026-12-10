@@ -15,8 +15,21 @@ struct G9N9NSmartToggleState: Equatable {
     // at ~60s without AUDIO_STOP while ignoring subsequent voice presses until MIC_CLOSE.
     // Proactively roll over the host-opened stream before the 60s wall.
     static let segmentRolloverInterval: TimeInterval = 55
+    // Give G9N9N firmware (e.g. A3 / fw 26.0) time to tear down audio DMA
+    // after ATVV STREAM STOP before issuing a back-to-back host MIC_OPEN.
+    static let reopenSettleDelay: TimeInterval = 0.12
     static let reopenTimeout: TimeInterval = 5
     static let maximumHandsFreeDuration: TimeInterval = VoiceAutoStopDuration.fiveMinutes.timeInterval
+
+    static func remainingReopenSettleDelay(
+        lastStreamStopAt: TimeInterval?,
+        now: TimeInterval
+    ) -> TimeInterval {
+        guard let lastStreamStopAt else { return 0 }
+        let elapsed = max(0, now - lastStreamStopAt)
+        let remaining = reopenSettleDelay - elapsed
+        return remaining > 0.000_001 ? remaining : 0
+    }
 
     enum Phase: Equatable {
         case idle
