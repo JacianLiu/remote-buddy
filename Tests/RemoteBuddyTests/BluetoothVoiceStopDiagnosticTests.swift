@@ -152,4 +152,28 @@ struct BluetoothVoiceStopDiagnosticTests {
         #expect(delegate.reasons == [.initializationFailed])
         #expect(!bridge.hasPendingVoiceWork)
     }
+
+    @Test func microphoneRefusedErrorSchedulesReconnectInsteadOfStallingInReadyLifecycle() {
+        let defaults = EphemeralUserDefaults()
+        let delegate = Delegate()
+        var scheduledDelays: [TimeInterval] = []
+        let bridge = BluetoothRemoteBridge(
+            settings: AppSettings(defaults: defaults),
+            delegate: delegate,
+            enabledFamilies: .allSupported,
+            scheduleReconnect: { delay, _ in scheduledDelays.append(delay) }
+        )
+        defer { bridge.stop() }
+        bridge.simulateChromecastReadyStateForTesting()
+        #expect(bridge.isLifecycleReadyForTesting)
+        #expect(bridge.allowsCachedTargetRetrievalForTesting)
+
+        bridge.simulateControlPacketForTesting(Data([0x0C]))
+
+        #expect(bridge.state == .failed(LocalizedMessage("google.remote.microphone_refused")))
+        #expect(!bridge.isLifecycleReadyForTesting)
+        #expect(scheduledDelays.count == 1)
+        #expect(!bridge.allowsCachedTargetRetrievalForTesting)
+        #expect(bridge.cachedTargetFailureCountForTesting == 0)
+    }
 }

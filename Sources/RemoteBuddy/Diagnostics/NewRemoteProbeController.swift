@@ -134,6 +134,7 @@ final class NewRemoteProbeController: NSObject, ObservableObject {
     private var hidOpaqueContext: Unmanaged<NewRemoteProbeHIDContext>?
     private var localKeyEventMonitor: Any?
     private var btleServerLogReader: NewRemoteProbeBTLEServerReader?
+    private(set) var btleLogCaptureGeneration: UInt64 = 0
 
     private static let discoveryServiceUUIDs: [CBUUID] = [
         CBUUID(string: ATVVProtocol.serviceUUID),
@@ -487,9 +488,10 @@ final class NewRemoteProbeController: NSObject, ObservableObject {
 
     private func startBTLELogCapture() {
         stopBTLELogCapture()
+        let captureGeneration = btleLogCaptureGeneration
         let reader = NewRemoteProbeBTLEServerReader(targetPeripheral: selectedBLEID) { [weak self] event in
-            Task { @MainActor [weak self] in
-                self?.handleBTLEServerLogEvent(event)
+            MainActor.assumeIsolated {
+                self?.handleBTLEServerLogEvent(event, generation: captureGeneration)
             }
         }
         btleServerLogReader = reader
@@ -498,6 +500,7 @@ final class NewRemoteProbeController: NSObject, ObservableObject {
     }
 
     func stopBTLELogCapture() {
+        btleLogCaptureGeneration &+= 1
         if let reader = btleServerLogReader {
             reader.stop()
             btleServerLogReader = nil
@@ -505,8 +508,14 @@ final class NewRemoteProbeController: NSObject, ObservableObject {
         }
     }
 
-    private func handleBTLEServerLogEvent(_ event: NewRemoteProbeBTLEServerReader.Event) {
-        guard step == .captureStandardButtons || step == .captureCustomButtons else { return }
+    func handleBTLEServerLogEvent(
+        _ event: NewRemoteProbeBTLEServerReader.Event,
+        generation: UInt64
+    ) {
+        guard btleLogCaptureEnabled,
+              generation == btleLogCaptureGeneration,
+              step == .captureStandardButtons || step == .captureCustomButtons
+        else { return }
         let elapsed = elapsedMs(since: buttonCaptureStartUptime)
         let sample: NewRemoteProbeBTLEServerEvent
         switch event {

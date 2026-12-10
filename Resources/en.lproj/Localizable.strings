@@ -539,6 +539,7 @@
 "about.preferences.show_dock_icon_help" = "When hidden, Remote Buddy remains available from the menu bar.";
 "about.preferences.show_status_bar_icon" = "Show app icon in the menu bar";
 "about.preferences.show_status_bar_icon_help" = "If both Dock and menu bar icons are hidden, launch Remote Buddy again to open Settings.";
+"about.preferences.both_icons_hidden_warning" = "Both Dock and menu bar icons are currently hidden. After closing Settings, relaunch Remote Buddy from Applications or Spotlight to reopen it.";
 "about.preferences.status_bar_icon_style" = "Menu bar icon style";
 "about.preferences.language" = "App Language";
 "about.preferences.rc003_voice_extension_test" = "Test extended voice feature";

@@ -215,8 +215,11 @@ predictor restoration. MIC_EXTEND uses the stream ID every ten seconds while
 streaming, though keepalive effectiveness is firmware-dependent: `0x0110 / FW 26.2`
 was verified continuously past 60s (68.9s in PR #217), whereas community testing on
 an `0x011B` (`zhuhai_jieli`) compatible unit in #280 showed `MIC_EXTEND` is ignored
-and the stream stops silently around ~60.6s without `AUDIO_STOP` (only `MIC_CLOSE`
-+ `MIC_OPEN` resets the timer, with a ~1.1s audio gap). Existing generation checks, reconnect backoff, output readiness,
+and the stream stops silently around ~60.6s without `AUDIO_STOP`. To work around
+that firmware timer in hands-free Smart Toggle mode, `0x011B` proactively performs
+a 55-second segment rollover (`MIC_CLOSE` → `AUDIO_STOP` → `MIC_OPEN`, leaving a
+brief ~1.1s hardware gap) while `voiceAutoStopDuration` remains the overall session
+cap. Existing generation checks, reconnect backoff, output readiness,
 voice ownership and tail draining apply to Google sessions as well as Xiaomi.
 Google voice shortcuts are synthesized in the app; they do not depend on a
 Xiaomi hardware Fn mapping. Physical recording follows the remote's ATVV start
@@ -272,7 +275,7 @@ ready. Installation/restart recovery remains available on failure.
 
 ### 运行稳定性与常用语插入
 
-常用语在普通原生空选区文本框中使用 `AXSelectedText`。终端、Web/Electron 及不支持直接写入的安全可编辑目标改用临时剪贴板粘贴；不读取目标文本。事务的校验回调和写入通过 main queue 串行执行，原剪贴板在独立后台队列读取，2 秒超时后不执行写入；迟到的快照也不能重新发起粘贴。目标 AX 验证在后台 queryQueue 完成，并在写入剪贴板前、发送 Cmd+V 前复核焦点和安全状态。剪贴板所有 item/type 的数据最多暂存 32 MiB；不可读、拒绝访问或超出上限时不替换原内容。发送粘贴后等待 750ms，再核对 changeCount 并恢复各项格式；检测到新的 copy 时不恢复旧数据。主队列清理任务持有事务直到恢复完成，面板关闭不会丢失清理。系统不提供跨进程原子粘贴/恢复和目标消费确认，卡顿应用可能错过短语；也不承诺剪贴板管理器不会观察到临时内容。模糊的 AX IPC 失败不会自动重试为粘贴，避免重复插入。安全输入、敏感字段和无法验证的非终端目标不会发送粘贴。
+常用语在普通原生空选区文本框中使用 `AXSelectedText`。终端、Web/Electron 及不支持直接写入的安全可编辑目标改用剪贴板粘贴；不读取目标文本。事务的校验回调和写入通过 main queue 串行执行，原剪贴板在独立后台进程（`ClipboardSnapshotService`）中读取，2 秒超时后不执行写入；迟到的快照也不能重新发起粘贴。目标 AX 验证在后台 queryQueue 完成，并在写入剪贴板前、发送 Cmd+V 前复核焦点和安全状态。剪贴板所有 item/type 的数据最多暂存 32 MiB；不可读、拒绝访问或超出上限时不替换原内容。发送粘贴后不再通过 750ms 定时器自动覆盖回原剪贴板，而是将短语保留在剪贴板中，并保留快照供用户在界面中手动点击“恢复原剪贴板”（恢复前核对 changeCount，检测到新的 copy 时不覆盖新内容）。系统不提供跨进程原子粘贴/恢复和目标消费确认，卡顿应用可能错过短语；也不承诺剪贴板管理器不会观察到临时内容。模糊的 AX IPC 失败不会自动重试为粘贴，避免重复插入。安全输入、敏感字段和无法验证的非终端目标不会发送粘贴。
 
 所有离线蓝牙设备共用一个广播扫描器，连接仍由各设备自己的 manager 管理。无响应写入尊重 `canSendWriteWithoutResponse`，排队和等待均有上限；断连回调丢失后由 5 秒看门狗重启连接。测试覆盖队列流控、失效回调、帧索引、输入源不可用和 Fn 取消/关闭时序，但不能替代真实设备、休眠唤醒及输入法验收。
 

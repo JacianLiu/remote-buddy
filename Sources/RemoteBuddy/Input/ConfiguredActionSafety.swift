@@ -7,12 +7,12 @@ extension ButtonAction {
         case .returnKey, .commandReturn, .shiftReturn, .space, .tab,
              .commandCopy, .commandPaste, .commandCut, .commandSelectAll,
              .commandUndo, .commandRedo, .commandFind, .commandSave,
-             .commandDelete, .deleteBackward, .customShortcut, .textSnippet:
+             .commandDelete, .deleteBackward, .customShortcut, .textSnippet, .focusInput:
             return true
         case .disabled, .escape, .commandRefresh, .nextTab, .commandMinimize, .commandClose, .commandQuit,
              .arrowUp, .arrowDown, .arrowLeft, .arrowRight, .directPassthrough, .scrollUp, .scrollDown,
              .appSwitcher, .missionControl, .showDesktop, .notificationCenter, .spotlight,
-             .spaceLeft, .spaceRight, .lockScreen, .screenshot, .contextMenu, .focusInput,
+             .spaceLeft, .spaceRight, .lockScreen, .screenshot, .contextMenu,
              .volumeUp, .volumeDown, .volumeMute, .brightnessUp, .brightnessDown,
              .playPause, .previousCommandLeft, .nextCommandRight,
              .toggleLongRecording, .openCommonPhrases, .openCustomApplication, .openURL,

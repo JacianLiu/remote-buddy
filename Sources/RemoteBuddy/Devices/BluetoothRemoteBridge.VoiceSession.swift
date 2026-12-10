@@ -625,6 +625,7 @@ extension BluetoothRemoteBridge {
                     ? LocalizedMessage("t1.remote.microphone_refused")
                     : LocalizedMessage("google.remote.microphone_refused")
             )
+            scheduleReconnect(bypassCachedTarget: true)
         case 0x0A:
             guard lifecycle.acceptsProtocolData(generation: generation) else { return }
             guard bytes.count >= 7 else { return }

@@ -114,8 +114,10 @@ final class BluetoothRemoteBridge: NSObject {
     weak var delegate: BluetoothRemoteBridgeDelegate?
     private(set) var targetIdentifier: UUID?
     let excludedIdentifiers: () -> Set<UUID>
+    static let transientRejectionLogCooldown: TimeInterval = 30
     /// 已被判定为「别的产品」的标识；本桥此后一律不再连接，也不再走扫描回退。
     var rejectedIdentifiers = Set<UUID>()
+    var transientRejectionLoggedAt: [String: TimeInterval] = [:]
     var ignoredUnrelatedDiscoveryCount = 0
     var central: CBCentralManager?
     var centralGeneration: UInt64?
@@ -401,13 +403,16 @@ final class BluetoothRemoteBridge: NSObject {
     @discardableResult
     func bindVerifiedIdentity(_ identifier: UUID) -> Bool {
         guard targetIdentifier == nil || targetIdentifier == identifier else { return false }
+        rejectedIdentifiers.remove(identifier)
+        let prefix = "\(identifier.uuidString)|"
+        transientRejectionLoggedAt = transientRejectionLoggedAt.filter { !$0.key.hasPrefix(prefix) }
         targetIdentifier = identifier
         return true
     }
 
     func acceptsCandidateIdentifier(_ identifier: UUID) -> Bool {
-        guard !rejectedIdentifiers.contains(identifier) else { return false }
         if let targetIdentifier { return identifier == targetIdentifier }
+        guard !rejectedIdentifiers.contains(identifier) else { return false }
         return !excludedIdentifiers().contains(identifier)
     }
 
@@ -500,6 +505,7 @@ final class BluetoothRemoteBridge: NSObject {
         stopBatteryPolling(reason: "bridge_stopped")
         reconnectPolicy.reset()
         transientUnauthorizedRetryCount = 0
+        transientRejectionLoggedAt.removeAll()
         stopScan()
         closeMicrophoneIfNeeded()
         resetSession(reason: .bridgeStopped)

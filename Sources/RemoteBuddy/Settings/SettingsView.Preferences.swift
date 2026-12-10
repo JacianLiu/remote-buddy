@@ -355,6 +355,21 @@ private struct GeneralPreferencesSectionsView: View {
                         .accessibilityLabel(localization.text("about.preferences.show_status_bar_icon"))
                         .toggleStyle(.switch)
                     }
+                    if !settings.showDockIcon && !settings.showStatusBarIcon {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                                .padding(.top, 1)
+                            Text(localization.text("about.preferences.both_icons_hidden_warning"))
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 48)
+                        .padding(.bottom, 10)
+                    }
                     Divider()
                     statusItemIconPreferenceRow
                 }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import Darwin
 import Foundation
 import Testing
 @testable import RemoteBuddy
@@ -572,5 +573,62 @@ struct NewRemoteProbeTests {
             allowUnattributedWhenRedacted: false
         ))
         #expect(pending.isEmpty)
+    }
+
+    @Test func btleServerReaderDeinitTerminatesChildProcessWithoutCallingStop() async throws {
+        var reader: NewRemoteProbeBTLEServerReader? = NewRemoteProbeBTLEServerReader(
+            targetPeripheral: nil,
+            executableURL: URL(fileURLWithPath: "/bin/sleep"),
+            arguments: ["30"],
+            onEvent: { _ in }
+        )
+        reader?.start()
+
+        let pid = try #require(reader?.activeProcessIdentifierForTesting)
+        #expect(pid > 0)
+        #expect(Darwin.kill(pid, 0) == 0)
+
+        reader = nil
+
+        var terminated = false
+        for _ in 0..<120 {
+            if Darwin.kill(pid, 0) != 0 && errno == ESRCH {
+                terminated = true
+                break
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        if !terminated {
+            _ = Darwin.kill(pid, SIGKILL)
+        }
+        #expect(terminated)
+    }
+
+    @MainActor
+    @Test func btleServerLogCaptureIgnoresEventsWhenDisabledOrStaleGeneration() {
+        let controller = NewRemoteProbeController()
+        controller.step = .captureStandardButtons
+        let okID = NewRemoteProbeButtonSlot.ok.rawValue
+        controller.selectButtonID(okID)
+
+        // Disabled capture ignores events even if generation matches.
+        let initialGeneration = controller.btleLogCaptureGeneration
+        controller.handleBTLEServerLogEvent(.report(reportID: 1, data: Data([0x0A, 0x00])), generation: initialGeneration)
+        controller.handleBTLEServerLogEvent(.redacted(reportID: 1), generation: initialGeneration)
+        #expect(controller.buttonRecords.first(where: { $0.id == okID })?.btleServerEvents.isEmpty == true)
+        #expect(!controller.btleLogRedactedObserved)
+
+        // Enabled capture accepts matching generation.
+        controller.btleLogCaptureEnabled = true
+        let activeGeneration = controller.btleLogCaptureGeneration
+        controller.handleBTLEServerLogEvent(.report(reportID: 1, data: Data([0x0A, 0x00])), generation: activeGeneration)
+        #expect(controller.buttonRecords.first(where: { $0.id == okID })?.btleServerEvents.count == 1)
+        #expect(controller.buttonRecords.first(where: { $0.id == okID })?.status == .captured)
+
+        // Stopping advances generation; late events from the old generation are ignored even if re-enabled.
+        controller.stopBTLELogCapture()
+        controller.handleBTLEServerLogEvent(.redacted(reportID: 1), generation: activeGeneration)
+        #expect(controller.buttonRecords.first(where: { $0.id == okID })?.btleServerEvents.count == 1)
+        #expect(!controller.btleLogRedactedObserved)
     }
 }

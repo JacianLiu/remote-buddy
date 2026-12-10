@@ -67,7 +67,7 @@ def rewrite_github_release_enclosures(directory, release):
 
 
 def verify_published_assets(directory, release):
-    """Accept only a complete published feed/package set, including the uninstaller."""
+    """Accept only a complete published feed/package set, including the uninstaller and GPL source archive metadata."""
     directory = Path(directory)
     tag, assets, installers, _ = _release_packages(release)
     expected = [*installers.values(), f'Remote_Buddy_Uninstaller_{tag}_macOS_universal.pkg',
@@ -87,6 +87,15 @@ def verify_published_assets(directory, release):
         actual = hashlib.sha256(path.read_bytes()).hexdigest()
         if digest != 'sha256:' + actual:
             raise ValueError(f'Published asset digest mismatch: {filename}')
+    source_archive = f'Remote_Buddy_{tag}_sources.tar.gz'
+    source_asset = assets.get(source_archive)
+    if source_asset is None:
+        raise ValueError(f'Incomplete published release: missing {source_archive}')
+    if not isinstance(source_asset.get('size'), int) or source_asset['size'] <= 0:
+        raise ValueError(f'Published source archive has invalid size: {source_archive}')
+    source_digest = source_asset.get('digest', '')
+    if not isinstance(source_digest, str) or not re.fullmatch(r'sha256:[0-9a-f]{64}', source_digest):
+        raise ValueError(f'Missing SHA-256 digest for published asset: {source_archive}')
 
 
 def verify(directory, release, *, require_packages=False):

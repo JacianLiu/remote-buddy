@@ -240,11 +240,24 @@ struct RuntimeAuditRegressionTests {
             .returnKey, .commandReturn, .shiftReturn, .space, .tab,
             .commandCopy, .commandPaste, .commandCut, .commandSelectAll,
             .commandUndo, .commandRedo, .commandFind, .commandSave,
-            .commandDelete, .deleteBackward, .customShortcut, .textSnippet,
+            .commandDelete, .deleteBackward, .customShortcut, .textSnippet, .focusInput,
         ]
         for action in ButtonAction.allCases {
             #expect(action.requiresNonSecureInput == blocked.contains(action))
         }
+        var focuserInvoked = false
+        let sent = KeyboardInjector.send(
+            .focusInput,
+            frontmostComposerFocuser: { completion in
+                focuserInvoked = true
+                completion(true)
+                return true
+            },
+            accessibilityTrusted: { true },
+            secureInputEnabled: { true }
+        )
+        #expect(!sent)
+        #expect(!focuserInvoked)
     }
 
     @Test func eventTapRecoveryHandlesConcurrentRecoverCallsSafely() async {
@@ -272,5 +285,140 @@ struct RuntimeAuditRegressionTests {
             }
         }
         #expect(stopCount >= 3)
+    }
+
+    @Test func googleCrossOriginReportDedupConsumesMatchedPeerAndPreservesRapidSecondPress() {
+        let settings = AppSettings(defaults: EphemeralUserDefaults())
+        let monitor = HIDRemoteMonitor(settings: settings, enabledFamilies: [.googleATVV])
+        monitor.currentReportFamily = .googleATVV
+
+        // First press arrives via btle_log, then its duplicate via iohid 20ms later.
+        #expect(!monitor.isDuplicateGoogleReport(reportID: 1, usages: [0x41], origin: .btleServerLog, now: 10.000))
+        #expect(monitor.isDuplicateGoogleReport(reportID: 1, usages: [0x41], origin: .iohid, now: 10.020))
+
+        // Rapid genuine second press arrives 60ms later via btle_log: must NOT be swallowed by the consumed duplicate.
+        #expect(!monitor.isDuplicateGoogleReport(reportID: 1, usages: [0x41], origin: .btleServerLog, now: 10.080))
+        #expect(monitor.isDuplicateGoogleReport(reportID: 1, usages: [0x41], origin: .iohid, now: 10.100))
+    }
+
+    @Test func shutdownDuringMultiTapStartAbortsRemainingStartTapsAndSkipsDrain() {
+        let scheduler = ControlledTestScheduler()
+        var keys: [Bool] = []
+        var drainCalls = 0
+        let session = VoiceTapSessionController(
+            startDelay: 0,
+            startTapCount: { 2 },
+            schedule: scheduler.voiceSchedule,
+            setTriggerPressed: { keys.append($0); return true },
+            enqueueAudio: { _ in Issue.record("Shutdown start should not enqueue audio") },
+            drainAudio: { _, done in drainCalls += 1; done() },
+            onFailure: { _ in Issue.record("Shutdown should not fail") }
+        )
+        session.setEnabled(true)
+        #expect(session.startVoice())
+        scheduler.fire(afterMilliseconds: 0)
+        #expect(keys == [true])
+
+        // Shutdown while the first tap of a 2-tap start sequence is still pressed.
+        session.shutdown()
+        scheduler.runAll()
+        #expect(keys == [true, false])
+        #expect(drainCalls == 0)
+        #expect(!session.requiresCleanupBeforeMapping)
+    }
+
+    @Test func suspendDuringMultiTapStartAbortsRemainingStartTapsAndSkipsDrain() {
+        let scheduler = ControlledTestScheduler()
+        var keys: [Bool] = []
+        var drainCalls = 0
+        var completed = false
+        let session = VoiceTapSessionController(
+            startDelay: 0,
+            startTapCount: { 2 },
+            schedule: scheduler.voiceSchedule,
+            setTriggerPressed: { keys.append($0); return true },
+            enqueueAudio: { _ in Issue.record("Suspended start should not enqueue audio") },
+            drainAudio: { _, done in drainCalls += 1; done() },
+            onFailure: { _ in Issue.record("Suspend should not fail") }
+        )
+        session.setEnabled(true)
+        #expect(session.startVoice())
+        scheduler.fire(afterMilliseconds: 0)
+        #expect(keys == [true])
+
+        // Suspend while the first tap is still pressed: release it and abort tap 2.
+        session.suspend { completed = $0 }
+        scheduler.runAll()
+        #expect(keys == [true, false])
+        #expect(drainCalls == 0)
+        #expect(completed)
+        #expect(!session.requiresCleanupBeforeMapping)
+
+        // Resume and test suspending during the inter-tap gap after tap 1 has released.
+        session.resume()
+        keys.removeAll()
+        completed = false
+        #expect(session.startVoice())
+        scheduler.fire(afterMilliseconds: 0)
+        scheduler.fire(afterMilliseconds: 120)
+        #expect(keys == [true, false])
+
+        session.suspend { completed = $0 }
+        #expect(completed)
+        scheduler.runAll()
+        #expect(keys == [true, false])
+        #expect(drainCalls == 0)
+        #expect(!session.requiresCleanupBeforeMapping)
+    }
+
+    @Test func transientAdmissionRejectionsDoNotBlockFutureDiscoveryAndBoundIdentityClearsRejection() {
+        final class DummyDelegate: BluetoothRemoteBridgeDelegate {
+            func bluetoothBridge(_ bridge: BluetoothRemoteBridge, didChange state: BluetoothBridgeState) {}
+            func bluetoothBridgeDidStartVoice(_ bridge: BluetoothRemoteBridge) {}
+            func bluetoothBridgeDidStopVoice(_ bridge: BluetoothRemoteBridge) {}
+            func bluetoothBridge(_ bridge: BluetoothRemoteBridge, didDecode samples: [Int16]) {}
+            func bluetoothBridge(_ bridge: BluetoothRemoteBridge, didUpdateBatteryLevel level: Int?) {}
+            func bluetoothBridge(_ bridge: BluetoothRemoteBridge, didIdentifyRemoteModel model: RemoteModel) {}
+            func bluetoothBridge(_ bridge: BluetoothRemoteBridge, didUpdatePowerState state: RemotePowerState?) {}
+            func bluetoothBridgeDeviceNameDidChange(_ bridge: BluetoothRemoteBridge) {}
+        }
+
+        let delegate = DummyDelegate()
+        let bridge = BluetoothRemoteBridge(
+            settings: AppSettings(defaults: EphemeralUserDefaults()),
+            delegate: delegate,
+            enabledFamilies: .allSupported
+        )
+        defer { bridge.stop() }
+
+        let unnamedID = UUID()
+        let unrecognizedID = UUID()
+        let foreignID = UUID()
+
+        bridge.recordAdmissionRejection(
+            identifier: unnamedID,
+            decision: .rejectUnnamed,
+            source: "system_connected",
+            name: nil
+        )
+        bridge.recordAdmissionRejection(
+            identifier: unrecognizedID,
+            decision: .rejectUnrecognizedName("Pending Remote"),
+            source: "system_connected",
+            name: "Pending Remote"
+        )
+        bridge.recordAdmissionRejection(
+            identifier: foreignID,
+            decision: .rejectForeignProduct("chromecast"),
+            source: "system_connected",
+            name: "Chromecast"
+        )
+
+        #expect(bridge.acceptsCandidateIdentifier(unnamedID))
+        #expect(bridge.acceptsCandidateIdentifier(unrecognizedID))
+        #expect(!bridge.acceptsCandidateIdentifier(foreignID))
+
+        #expect(bridge.bindVerifiedIdentity(foreignID))
+        #expect(bridge.acceptsCandidateIdentifier(foreignID))
     }
 }

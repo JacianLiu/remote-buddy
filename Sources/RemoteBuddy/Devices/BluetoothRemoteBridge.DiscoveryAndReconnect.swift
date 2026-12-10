@@ -45,7 +45,12 @@ extension BluetoothRemoteBridge {
             name: candidate.name, advertisedName: nil, enabledFamilies: enabledFamilies,
             adoptUnidentifiedATVVAsT1: adoptUnidentifiedATVVAsT1())
         guard decision.isAdopted else {
-            reject(candidate, reason: decision.logReason, source: "wake_system_connected")
+            recordAdmissionRejection(
+                identifier: candidate.identifier,
+                decision: decision,
+                source: "wake_system_connected",
+                name: candidate.name
+            )
             return
         }
         AppLogger.shared.write("BLE WAKE RECOVERY trigger=\(reason) phase=\(lifecycle) result=system_connected")
@@ -269,19 +274,52 @@ extension BluetoothRemoteBridge {
         case .ignore:
             return false
         case .rejectForeignProduct, .rejectUnrecognizedName, .rejectUnnamed:
-            reject(candidate, reason: decision.logReason, source: source)
+            recordAdmissionRejection(
+                identifier: candidate.identifier,
+                decision: decision,
+                source: source,
+                name: candidate.name
+            )
             return false
         }
     }
 
-    /// 明确记录并拒绝一台设备，此后本桥不再尝试连接它。
-    ///
-    /// 必须是显式日志：设备名对不上、名字不认识、根本没拿到名字，这三种情况在没有原因字段的
-    /// 日志里长得完全一样，无法二分「为什么这台遥控器没被接管」。
+    func recordAdmissionRejection(
+        identifier: UUID,
+        decision: VoiceRemoteAdmissionDecision,
+        source: String,
+        name: String?
+    ) {
+        let permanent: Bool
+        if case .rejectForeignProduct = decision {
+            permanent = true
+            guard rejectedIdentifiers.insert(identifier).inserted else { return }
+        } else {
+            permanent = false
+            let now = nowUptime()
+            let key = "\(identifier.uuidString)|\(decision.logReason)"
+            if let lastLoggedAt = transientRejectionLoggedAt[key],
+               now - lastLoggedAt < Self.transientRejectionLogCooldown {
+                return
+            }
+            if transientRejectionLoggedAt.count >= 64 {
+                transientRejectionLoggedAt = transientRejectionLoggedAt.filter {
+                    now - $0.value < Self.transientRejectionLogCooldown
+                }
+            }
+            transientRejectionLoggedAt[key] = now
+        }
+        AppLogger.shared.write(
+            "BLE REJECTED reason=\(decision.logReason) source=\(source) permanent=\(permanent) " +
+                "peripheral=\(identifier) name=\(AppLogger.deviceName(name))"
+        )
+    }
+
+    /// 明确记录并永久拒绝一台非目标产品设备，此后本桥不再尝试连接它。
     func reject(_ candidate: CBPeripheral, reason: String, source: String) {
         guard rejectedIdentifiers.insert(candidate.identifier).inserted else { return }
         AppLogger.shared.write(
-            "BLE REJECTED reason=\(reason) source=\(source) peripheral=\(candidate.identifier) name=\(AppLogger.deviceName(candidate.name))"
+            "BLE REJECTED reason=\(reason) source=\(source) permanent=true peripheral=\(candidate.identifier) name=\(AppLogger.deviceName(candidate.name))"
         )
     }
 

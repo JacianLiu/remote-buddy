@@ -539,6 +539,7 @@
 "about.preferences.show_dock_icon_help" = "关闭后仍可通过菜单栏图标打开遥控搭子。";
 "about.preferences.show_status_bar_icon" = "在菜单栏中显示应用图标";
 "about.preferences.show_status_bar_icon_help" = "如果 Dock 和菜单栏图标都已关闭，可再次启动遥控搭子来打开设置。";
+"about.preferences.both_icons_hidden_warning" = "当前 Dock 和菜单栏图标均已关闭：关闭设置窗口后，可从“应用程序”或聚焦搜索再次启动遥控搭子以重新打开设置。";
 "about.preferences.status_bar_icon_style" = "菜单栏图标样式";
 "about.preferences.language" = "应用语言";
 "about.preferences.rc003_voice_extension_test" = "测试长时间语音功能";

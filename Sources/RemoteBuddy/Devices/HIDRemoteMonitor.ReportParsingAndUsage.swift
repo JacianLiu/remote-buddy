@@ -136,13 +136,17 @@ extension HIDRemoteMonitor {
         guard currentReportFamily == .googleATVV, origin == .iohid || origin == .btleServerLog else {
             return false
         }
-        defer { lastGoogleReportByOrigin[origin] = (reportID, usages, now) }
-        return lastGoogleReportByOrigin.contains { otherOrigin, last in
+        if let matched = lastGoogleReportByOrigin.first(where: { otherOrigin, last in
             otherOrigin != origin &&
                 last.reportID == reportID &&
                 last.usages == usages &&
                 now - last.time < 0.15
+        }) {
+            lastGoogleReportByOrigin.removeValue(forKey: matched.key)
+            return true
         }
+        lastGoogleReportByOrigin[origin] = (reportID, usages, now)
+        return false
     }
 
     func parseAndProcess(reportID: UInt32, data: Data, source: String) {

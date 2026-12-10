@@ -532,6 +532,11 @@ final class HIDRemoteMonitor {
         if let manager {
             IOHIDManagerRegisterDeviceMatchingCallback(manager, nil, nil)
             IOHIDManagerRegisterDeviceRemovalCallback(manager, nil, nil)
+            IOHIDManagerRegisterInputReportWithTimeStampCallback(
+                manager,
+                { _, _, _, _, _, _, _, _ in },
+                nil
+            )
             IOHIDManagerRegisterInputReportCallback(manager, nil, nil)
             IOHIDManagerUnscheduleFromRunLoop(
                 manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue

@@ -92,10 +92,14 @@ else: sys.exit(1)
             self.assertEqual((staged / published.name).read_bytes(), published.read_bytes())
 
     def published_metadata(self):
+        source_bytes = b'gpl-source-archive'
         return dict(self.release, assets=[
-            {'name': path.name, 'size': path.stat().st_size,
-             'digest': 'sha256:' + hashlib.sha256(path.read_bytes()).hexdigest()}
-            for path in [*self.root.glob('*.pkg'), *self.root.glob('appcast-*.xml')]])
+            *[{'name': path.name, 'size': path.stat().st_size,
+               'digest': 'sha256:' + hashlib.sha256(path.read_bytes()).hexdigest()}
+              for path in [*self.root.glob('*.pkg'), *self.root.glob('appcast-*.xml')]],
+            {'name': f'Remote_Buddy_{self.tag}_sources.tar.gz', 'size': len(source_bytes),
+             'digest': 'sha256:' + hashlib.sha256(source_bytes).hexdigest()},
+        ])
 
     def test_published_assets_require_the_complete_set_and_matching_bytes(self):
         metadata = self.published_metadata()

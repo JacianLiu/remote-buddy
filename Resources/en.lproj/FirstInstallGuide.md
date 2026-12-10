@@ -8,4 +8,4 @@ The initial guide follows Permissions and Microphone, Remote Model, Connect Remo
 
 The app automatically routes audio to **Remote Buddy Mic**, without a loopback output picker. In your input tool, choose automatic microphone selection if available. Otherwise, choose Remote Buddy Mic. Then configure and test its voice shortcut. Buddy routes audio and buttons; your input tool performs recognition. Buddy does not collect usage statistics, save recordings or transcript history, or upload logs.
 
-Driver installation requires administrator authorization and briefly restarts audio. Current PKGs are unsigned and not notarized; the app and driver use a fixed self-signed identity. Windows is not implemented. More information: https://github.com/zfdang/remote-buddy/blob/main/docs/interface.md
+Driver installation requires administrator authorization and briefly restarts audio. Current PKGs are unsigned and not notarized; the app and driver use a fixed self-signed identity. More information: https://github.com/zfdang/remote-buddy/blob/main/docs/interface.md

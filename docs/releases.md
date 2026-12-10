@@ -76,7 +76,7 @@ scripts/verify-release-package.sh
 
 Sparkle 从 `https://remote.zfdang.com/appcast-arm64.xml` 或 `appcast-intel.xml` 检查正式版本。应用内置
 `SUPublicEDKey`，下载的 PKG 必须通过对应 Ed25519 公钥验证，才会开始安装。
-通过菜单或设置中的“检查更新”可以手动触发；默认也进行后台检查。
+通过菜单或设置中的“检查更新”可以手动触发；开启设置中的“接收更新通知”（默认开启）后，会在打开设置中的版本区域或启用开关时自动查询更新信息；不启用 Sparkle 周期性后台定时检查。
 版本比较使用递增的 CFBundleVersion（完整 Git 提交计数），显示采用完整发布标签。
 
 main 的发布构建从仓库 Actions Secret `SPARKLE_PRIVATE_KEY` 读取签名私钥，
@@ -85,8 +85,7 @@ main 的发布构建从仓库 Actions Secret `SPARKLE_PRIVATE_KEY` 读取签名�
 签名后使用 CryptoKit 与应用公钥独立验证，再生成对应架构的 appcast XML。更新源上传到 Actions 的 `website-update-feeds` 产物，并作为发布资产保留在 Release 中。若 Release 已存在，发布流程不会覆盖已发布的安装包或更新源，确保签名与已发布包严格一致；Pages 工作流部署时直接使用已发布 Release 的更新源。
 PR 构建只测试和打包，不接触签名私钥、不部署更新源。
 
-Release 成功后 Pages workflow 优先从该次发布的 Actions 产物部署两份 appcast XML；若产物不可用或单独更新网页，按顺序通过 Actions 产物、Release 附件、近期构建产物、本地预置源以及线上运行源回退获取，并验证版本和包地址仍匹配最新 Release。若更新源因历史异常丢失，可通过 `scripts/rebuild-pages-update-feeds.py` 从已发布的安装包与签名手动重建并上传至 Release。旧 Actions 产物过期不影响网站与更新部署；验证失败时停止部署，保留线上站点。PKG 地址指向
-GitHub Releases；安装同时更新 App 和驱动，需要管理员授权，并可能短暂重启音频。
+Release 成功后 Pages workflow 优先从该次发布的 Actions 产物部署两份 appcast XML；若产物不可用或单独更新网页，按顺序通过 Actions 产物、Release 附件、近期构建产物、本地预置源以及线上运行源回退获取，并验证版本和包地址仍匹配最新 Release。若更新源因历史异常丢失，可通过 `scripts/rebuild-pages-update-feeds.py` 从已发布的安装包与签名手动重建并上传至 Release。旧 Actions 产物过期不影响网站与更新部署；验证失败时停止部署，保留线上站点。appcast 中的 PKG 下载地址指向官网镜像（`https://remote.zfdang.com/downloads/Remote_Buddy_<tag>_macOS_<arch>.pkg`），同时在 GitHub Releases 保留完整发布资产；安装同时更新 App 和驱动，需要管理员授权，并可能短暂重启音频。
 这不是静默安装，也不代替 Apple Developer ID 签名和公证。
 
 因品牌与域名迁移（旧域名 `voice.zfdang.com` 停用并迁移至 `remote.zfdang.com`），改名前内置旧更新域名或未配置更新源的历史版本（如 `v26-11-08.567` 及更早版本）无法自动获取后续更新，需手动从官网或 GitHub 下载并安装一次新 PKG。

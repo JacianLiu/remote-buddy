@@ -1,3 +1,4 @@
+import CoreAudio
 import Foundation
 import Testing
 @testable import RemoteBuddy
@@ -217,6 +218,79 @@ struct AudioConfigurationRetryTests {
             )
             model.handleSystemAudioLifecycle(.systemWillSleep)
             #expect(sleepResults == [false])
+        }
+    }
+
+    @Test func deferredScreenSleepAllowsInFlightConfigurationToComplete() async throws {
+        try await withModel { model in
+            model.started = true
+            model.voiceSession.isActive = true
+            defer {
+                model.audio.invalidatePendingWork()
+                model.voiceSession.isActive = false
+                model.started = false
+            }
+
+            var pendingDone: ((Bool) -> Void)?
+            var results: [Bool] = []
+            model.configureVirtualAudioOutput(
+                reason: "bluetooth_voice_start",
+                configureOutput: { _, done in pendingDone = done },
+                completion: { results.append($0) }
+            )
+
+            // Screen sleep defers suspension while a voice source is active.
+            model.handleSystemAudioLifecycle(.screenDidSleep)
+            #expect(model.audio.suspensionState.isSuspended)
+            #expect(model.allowsInFlightAudioConfiguration)
+
+            pendingDone?(true)
+            await mainQueueTurn()
+            await mainQueueTurn()
+            #expect(results == [true])
+        }
+    }
+
+    @Test func startObservingAudioHardwareRetriesOnlyMissingSelectorsAfterPartialFailure() async throws {
+        try await withModel { model in
+            defer {
+                model.audio.observedHardwareAddresses.removeAll()
+                model.audio.resetRegisteredListenerForTesting()
+            }
+
+            var firstPassAttempts: [AudioObjectPropertySelector] = []
+            model.startObservingAudioHardware { address in
+                firstPassAttempts.append(address.mSelector)
+                return address.mSelector == kAudioHardwarePropertyDevices ||
+                    address.mSelector == kAudioHardwarePropertyDefaultOutputDevice
+                    ? noErr
+                    : OSStatus(kAudioHardwareUnspecifiedError)
+            }
+
+            #expect(firstPassAttempts == BridgeAppModel.observedHardwareSelectors)
+            #expect(model.audio.observedHardwareAddresses.map(\.mSelector) == [
+                kAudioHardwarePropertyDevices,
+                kAudioHardwarePropertyDefaultOutputDevice,
+            ])
+
+            var secondPassAttempts: [AudioObjectPropertySelector] = []
+            model.startObservingAudioHardware { address in
+                secondPassAttempts.append(address.mSelector)
+                return noErr
+            }
+
+            #expect(secondPassAttempts == [
+                kAudioHardwarePropertyDefaultInputDevice,
+                kAudioHardwarePropertyDefaultSystemOutputDevice,
+            ])
+            #expect(Set(model.audio.observedHardwareAddresses.map(\.mSelector)) == Set(BridgeAppModel.observedHardwareSelectors))
+
+            var thirdPassAttempts: [AudioObjectPropertySelector] = []
+            model.startObservingAudioHardware { address in
+                thirdPassAttempts.append(address.mSelector)
+                return noErr
+            }
+            #expect(thirdPassAttempts.isEmpty)
         }
     }
 }

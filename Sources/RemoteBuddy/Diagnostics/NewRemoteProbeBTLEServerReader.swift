@@ -17,30 +17,58 @@ final class NewRemoteProbeBTLEServerReader: @unchecked Sendable {
 
     private let targetPeripheral: UUID?
     private let onEvent: @Sendable (Event) -> Void
+    private let executableURL: URL
+    private let arguments: [String]
     private let queue = DispatchQueue(label: "RemoteBuddy.NewRemoteProbeBTLEServerReader")
-    private let runningLock = OSAllocatedUnfairLock(initialState: false)
-    private var process: Process?
-    private var output: FileHandle?
-    private var readSource: DispatchSourceRead?
+    private struct ResourceState {
+        var running = false
+        var process: Process?
+        var output: FileHandle?
+        var readSource: DispatchSourceRead?
+    }
+
+    private let resourceLock = OSAllocatedUnfairLock(initialState: ResourceState())
     private var lineBuffer = BTLEServerReportLog.LineBuffer()
     private var pendingIndications: [(peripheral: UUID, timestamp: TimeInterval)] = []
 
     init(
         targetPeripheral: UUID?,
+        executableURL: URL = URL(fileURLWithPath: "/usr/bin/log"),
+        arguments: [String] = [
+            "stream", "--style", "ndjson", "--level", "debug",
+            "--predicate", BTLEServerReportLog.predicate,
+        ],
         onEvent: @escaping @Sendable (Event) -> Void
     ) {
         self.targetPeripheral = targetPeripheral
+        self.executableURL = executableURL
+        self.arguments = arguments
         self.onEvent = onEvent
     }
 
     deinit {
-        stop()
+        let (readSource, process) = resourceLock.withLock { state -> (DispatchSourceRead?, Process?) in
+            state.running = false
+            let readSource = state.readSource
+            let process = state.process
+            state.readSource = nil
+            state.output = nil
+            state.process = nil
+            return (readSource, process)
+        }
+        Self.tearDownResources(readSource: readSource, process: process, queue: queue)
+    }
+
+    var activeProcessIdentifierForTesting: Int32? {
+        queue.sync {
+            resourceLock.withLock { $0.process?.processIdentifier }
+        }
     }
 
     func start() {
-        let shouldStart = runningLock.withLock { running -> Bool in
-            guard !running else { return false }
-            running = true
+        let shouldStart = resourceLock.withLock { state -> Bool in
+            guard !state.running else { return false }
+            state.running = true
             return true
         }
         guard shouldStart else { return }
@@ -51,7 +79,7 @@ final class NewRemoteProbeBTLEServerReader: @unchecked Sendable {
     }
 
     func stop() {
-        runningLock.withLock { $0 = false }
+        resourceLock.withLock { $0.running = false }
         queue.async { [weak self] in
             guard let self else { return }
             self.releaseResources()
@@ -61,13 +89,10 @@ final class NewRemoteProbeBTLEServerReader: @unchecked Sendable {
     }
 
     private func launch() {
-        guard runningLock.withLock({ $0 }), process == nil else { return }
+        guard resourceLock.withLock({ $0.running && $0.process == nil }) else { return }
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/log")
-        process.arguments = [
-            "stream", "--style", "ndjson", "--level", "debug",
-            "--predicate", BTLEServerReportLog.predicate,
-        ]
+        process.executableURL = executableURL
+        process.arguments = arguments
         let pipe = Pipe()
         let output = pipe.fileHandleForReading
         process.standardOutput = pipe
@@ -90,19 +115,29 @@ final class NewRemoteProbeBTLEServerReader: @unchecked Sendable {
             readSource.setCancelHandler {
                 try? output.close()
             }
-            self.process = process
-            self.output = output
-            self.readSource = readSource
-            readSource.resume()
+            let installed = resourceLock.withLock { state -> Bool in
+                guard state.running, state.process == nil else { return false }
+                state.process = process
+                state.output = output
+                state.readSource = readSource
+                return true
+            }
+            if installed {
+                readSource.resume()
+            } else {
+                readSource.cancel()
+                readSource.resume()
+                Self.tearDownResources(readSource: nil, process: process, queue: queue)
+            }
         } catch {
             try? pipe.fileHandleForWriting.close()
             try? output.close()
-            runningLock.withLock { $0 = false }
+            resourceLock.withLock { $0.running = false }
         }
     }
 
     private func drainOutput(from fd: Int32) {
-        guard runningLock.withLock({ $0 }) else { return }
+        guard resourceLock.withLock({ $0.running }) else { return }
         var chunk = Data(count: 16 * 1_024)
         let bytesRead = chunk.withUnsafeMutableBytes { rawBuffer -> Int in
             guard let base = rawBuffer.baseAddress else { return -1 }
@@ -112,7 +147,7 @@ final class NewRemoteProbeBTLEServerReader: @unchecked Sendable {
             chunk.count = bytesRead
             lineBuffer.append(
                 chunk,
-                shouldContinue: { self.runningLock.withLock { $0 } },
+                shouldContinue: { self.resourceLock.withLock { $0.running } },
                 onTruncated: {},
                 onLine: { [weak self] lineData in
                     self?.processLine(lineData)
@@ -203,19 +238,30 @@ final class NewRemoteProbeBTLEServerReader: @unchecked Sendable {
     }
 
     private func releaseResources() {
+        let (readSource, process) = resourceLock.withLock { state -> (DispatchSourceRead?, Process?) in
+            let readSource = state.readSource
+            let process = state.process
+            state.readSource = nil
+            state.output = nil
+            state.process = nil
+            return (readSource, process)
+        }
+        Self.tearDownResources(readSource: readSource, process: process, queue: queue)
+    }
+
+    private static func tearDownResources(
+        readSource: DispatchSourceRead?,
+        process: Process?,
+        queue: DispatchQueue
+    ) {
         readSource?.cancel()
-        readSource = nil
-        output = nil
-        guard let process else { return }
-        self.process = nil
-        if process.isRunning {
-            let pid = process.processIdentifier
-            process.terminate()
-            if pid > 0 {
-                queue.asyncAfter(deadline: .now() + .milliseconds(150)) {
-                    if process.isRunning {
-                        _ = Darwin.kill(pid, SIGKILL)
-                    }
+        guard let process, process.isRunning else { return }
+        let pid = process.processIdentifier
+        process.terminate()
+        if pid > 0 {
+            queue.asyncAfter(deadline: .now() + .milliseconds(150)) {
+                if process.isRunning {
+                    _ = Darwin.kill(pid, SIGKILL)
                 }
             }
         }

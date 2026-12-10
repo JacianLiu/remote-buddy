@@ -8,4 +8,4 @@
 
 App 自动输出到 **Remote Buddy Mic**，无需选择回环设备。在目标输入工具的麦克风设置中，优先选「自动检测」或「自动选择」；没有自动选项时，选 Remote Buddy Mic。然后配置并测试语音快捷键。App 负责音频路由及按键动作；识别由输入工具完成，不采集使用统计、不保存录音或文本历史、不上传日志。
 
-安装驱动需要管理员授权，会短暂重启音频。当前 PKG 未签名、未公证；App 与驱动使用固定自签名身份。Windows 尚未实现。更多说明：https://github.com/zfdang/remote-buddy/blob/main/docs/interface.md
+安装驱动需要管理员授权，会短暂重启音频。当前 PKG 未签名、未公证；App 与驱动使用固定自签名身份。更多说明：https://github.com/zfdang/remote-buddy/blob/main/docs/interface.md

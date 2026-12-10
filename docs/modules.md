@@ -7,6 +7,8 @@
 | 模块 | 作用 |
 | --- | --- |
 | RemoteBuddy | 主 App、设备会话、设置、权限、音频路由与按键映射 |
+| ClipboardSnapshotSupport | 剪贴板快照共享模型与编解码辅助 |
+| ClipboardSnapshotService | 隔离读取剪贴板快照的辅助可执行目标 |
 | AudioExceptionGuard | 音频异常保护的 Objective-C 边界 |
 | RemoteBuddyTests | 协议、生命周期与产品边界测试 |
 | Sparkle | 第三方 macOS 更新框架 |
@@ -31,6 +33,6 @@ RemoteBuddyMic.driver 基于固定版本 BlackHole 源码构建，使用独立 B
 
 ## G9N9N public adapter
 
-`G9N9NProtocol.swift` identifies candidates, parses report 2 Consumer Control usages and descriptor-verified report 1 button indices, checks ATVV capabilities, and distinguishes pairing errors. `BluetoothRemoteBridge` now also hosts G9N9N via explicit opt-in, requiring DIS PnP identity 18D1:9450 and ATVV v1.0 / 16 kHz before readiness; DIS model strings are informational. Audio uses the existing ADPCM decoder and virtual microphone output; driver sources and signing are unchanged. The retired no-op Chromecast package facade has been removed.
+`G9N9NProtocol.swift` (and `ZTKAIR57Protocol.swift`) identifies candidates, parses report 2 Consumer Control usages, descriptor-verified report 1 button indices, and ZTKA-IR57 compact reports, checks ATVV capabilities, and distinguishes pairing errors. `BluetoothRemoteBridge` hosts G9N9N via explicit opt-in, admitting DIS PnP identity `18D1:9450` as well as `18D1:9451` batches identified as DIS model `ZTKA-IR57` (while still excluding GY3LE) with negotiated ATVV v1.0+ ADPCM (8 kHz or 16 kHz) before readiness. Audio uses the existing ADPCM decoder and virtual microphone output; driver sources and signing are unchanged. The retired no-op Chromecast package facade has been removed.
 
 The validated G9N9N reports complete press/release snapshots for fourteen ordinary buttons. They use the shared mapping engine with configurable single, double, and long presses. Voice remains on the public ATVV path; available BLE battery readings are displayed.

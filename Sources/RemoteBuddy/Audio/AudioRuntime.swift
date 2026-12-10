@@ -89,6 +89,12 @@ final class AudioRuntime {
         registeredListener = listener
     }
 
+#if DEBUG
+    func resetRegisteredListenerForTesting() {
+        registeredListener = nil
+    }
+#endif
+
     func stopObservingHardware() {
         guard let listener = registeredListener else { return }
         for var address in observedHardwareAddresses {
