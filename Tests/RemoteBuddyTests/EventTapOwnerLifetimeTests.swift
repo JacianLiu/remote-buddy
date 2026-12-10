@@ -76,4 +76,72 @@ struct EventTapOwnerLifetimeTests {
         }
         #expect(weakMonitor == nil)
     }
+
+    @Test func suppressorUsesInMemoryRunningStateInTestProcess() {
+        var granted = false
+        var releasedNonNilPort = false
+        let suppressor = KeyboardEventSuppressor(
+            uptime: { 0 },
+            permissionsGranted: { granted },
+            releasePort: { port, source in
+                if port != nil || source != nil { releasedNonNilPort = true }
+                return true
+            }
+        )
+
+        #expect(!suppressor.start())
+        #expect(!suppressor.isRunning)
+        #expect(!suppressor.didTapCreationFailDespitePermissions)
+
+        granted = true
+        #expect(suppressor.start())
+        #expect(suppressor.isRunning)
+        #expect(!suppressor.didTapCreationFailDespitePermissions)
+
+        suppressor.stop()
+        #expect(!suppressor.isRunning)
+        #expect(!releasedNonNilPort)
+    }
+
+    @Test @MainActor func captureMonitorStartsWithoutSystemTapAndResetsStateOnRestart() throws {
+        var trusted = false
+        var releasedNonNilPort = false
+        var captures = 0
+        let monitor = ShortcutCaptureMonitor(
+            onCapture: { _ in captures += 1 },
+            accessibilityTrusted: { trusted },
+            modifierIsPressed: { _ in false },
+            dispatchCallback: { $0() },
+            releasePort: { port, source in
+                if port != nil || source != nil { releasedNonNilPort = true }
+                return true
+            }
+        )
+
+        if case .failure(.accessibilityPermissionRequired) = monitor.start() {
+        } else {
+            Issue.record("Expected accessibilityPermissionRequired when untrusted")
+        }
+
+        trusted = true
+        if case .success = monitor.start() {
+        } else {
+            Issue.record("Expected start() to succeed in test process")
+        }
+        let key = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 7, keyDown: true))
+        #expect(monitor.handle(type: .keyDown, event: key))
+        #expect(captures == 1)
+
+        // Restarting must reset capture state so a subsequent session can capture again.
+        monitor.stop()
+        if case .success = monitor.start() {
+        } else {
+            Issue.record("Expected restarted start() to succeed in test process")
+        }
+        #expect(monitor.handle(type: .keyDown, event: key))
+        #expect(captures == 2)
+
+        monitor.stop()
+        #expect(!releasedNonNilPort)
+    }
 }
