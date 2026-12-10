@@ -114,8 +114,8 @@
             <td><span class="device-status is-supported">BTLEServer 日志（14 键）</span></td>
             <td>支持</td>
             <td>支持</td>
-            <td>长按 <strong>~60.6s</strong>（<code>MIC_EXTEND</code> 无效）；免提由主机每 55s 分段轮转（受总 <code>safe_timeout</code> 保护）</td>
-            <td>Report ID <code>2</code> 声明 3B、实发 2B 小端 16-bit (<code>42 00</code>/<code>00 00</code>) 全被丢弃；首包 <code>351–364ms</code>，短按延迟 <code>1.28–1.30s</code> 停流；单段约 60.6s 静默断流无 <code>AUDIO_STOP</code>（免提模式每 55s 主动 <code>MIC_CLOSE → MIC_OPEN</code> 轮转规避，总 <code>safe_timeout</code> 不变）；Windows Raw Input 下 <code>home</code> 触发 <code>VK_BROWSER_HOME (0xAC)</code>。</td>
+            <td><strong>~60.6s</strong>（<code>MIC_EXTEND</code> 无效，断流 4s 后自动 <code>MIC_CLOSE</code> 收尾）</td>
+            <td>Report ID <code>2</code> 声明 3B、实发 2B 小端 16-bit (<code>42 00</code>/<code>00 00</code>) 全被丢弃；首包 <code>351–364ms</code>，短按延迟 <code>1.28–1.30s</code> 停流；约 60.6s 静默断流无 <code>AUDIO_STOP</code>，由全型号通用 4 秒无音频包看门狗自动发送 <code>MIC_CLOSE</code> 结束会话；Windows Raw Input 下 <code>home</code> 触发 <code>VK_BROWSER_HOME (0xAC)</code>。</td>
             <td><a class="text-link" href="https://github.com/brightac/remote-buddy/issues/7">brightac#7</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/280">#280</a> · <a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/377">#377</a></td>
           </tr>
           <tr>
@@ -211,7 +211,7 @@
         <ul class="device-specs">
           <li><strong>音频输出角色</strong>：语音键将音频解码后送入虚拟麦克风 <strong>Remote Buddy Mic</strong>，再交由所选输入法或语音工具识别；电量服务可读时显示电量。</li>
           <li><strong>智能切换（默认）</strong>：短按并松手后主机下发 <code>MIC_OPEN (0x0C)</code> 保持免提收音（再按一次或按其他键停止）；按住超过 0.7 秒则在松手后停止。也可切为纯「按住说话」。</li>
-          <li><strong>各固件边界</strong>：主机每 10 秒发送 <code>MIC_EXTEND (0x0E)</code>（主机保护性自动停麦上限默认 5 分钟，可选 3 / 5 / 10 / 15 / 30 分钟）。实测 <code>0x0110 / FW 26.2</code> 可保活超过 60s；<code>0x011B</code>（<a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/280">#280</a>）忽略 <code>MIC_EXTEND</code> 且单段会在 ~60.6s 静默断流，智能切换免提模式已由主机每 55s 主动 <code>MIC_CLOSE → MIC_OPEN</code> 轮转规避（总 <code>safe_timeout</code> 不变）；<code>A3 / 26.5-GLOBAL</code>（<a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/370">#370</a>）按住存在 ~15s 固件硬上限、<code>MIC_EXTEND</code> 无效；点按时 playback <code>0C 00</code> 无应答，经 capture-mode <code>0C 01</code> 回退后 <a class="text-link" href="https://github.com/zfdang/remote-buddy-windows/issues/122">windows#122</a> 实测免提可达 53.7s（Windows 单样本，需关闭 USB 选择性暂停）。</li>
+          <li><strong>各固件边界</strong>：主机每 10 秒发送 <code>MIC_EXTEND (0x0E)</code>（主机保护性自动停麦上限默认 5 分钟，可选 3 / 5 / 10 / 15 / 30 分钟）。实测 <code>0x0110 / FW 26.2</code> 可保活超过 60s；<code>0x011B</code>（<a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/280">#280</a>）忽略 <code>MIC_EXTEND</code> 且在 ~60.6s 静默断流，断流后由全型号通用的 4 秒无音频包看门狗自动发送 <code>MIC_CLOSE</code> 结束会话；<code>A3 / 26.5-GLOBAL</code>（<a class="text-link" href="https://github.com/zfdang/remote-buddy/issues/370">#370</a>）按住存在 ~15s 固件硬上限、<code>MIC_EXTEND</code> 无效；点按时 playback <code>0C 00</code> 无应答，经 capture-mode <code>0C 01</code> 回退后 <a class="text-link" href="https://github.com/zfdang/remote-buddy-windows/issues/122">windows#122</a> 实测免提可达 53.7s（Windows 单样本，需关闭 USB 选择性暂停）。</li>
         </ul>
       </article>
 

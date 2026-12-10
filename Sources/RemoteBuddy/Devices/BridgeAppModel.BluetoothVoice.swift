@@ -215,21 +215,13 @@ extension BridgeAppModel {
                     "RC003 EXTENSION physical_segment_reopened trace=\(voiceSession.activeBluetoothVoiceTraceID ?? 0)"
                 )
             } else if isSmartToggleContinuation {
-                var isRollover = false
-                if let transition = smartToggle.state.enterHandsFreeActive(bridgeID: identifier) {
-                    isRollover = transition.isRollover
+                if smartToggle.state.enterHandsFreeActive(bridgeID: identifier) != nil {
                     smartToggle.cancelSegmentTimers()
-                    if !transition.isRollover {
-                        scheduleG9N9NSmartToggleDeadline(sessionGeneration: smartToggle.sessionGeneration)
-                        startVoiceSilenceNoticeMonitoring(sessionGeneration: smartToggle.sessionGeneration)
-                    }
-                    if requiresHandsFreeSegmentRollover(for: bridge) {
-                        scheduleG9N9NSmartToggleSegmentRollover(generation: transition.generation)
-                    }
+                    scheduleG9N9NSmartToggleDeadline(sessionGeneration: smartToggle.sessionGeneration)
+                    startVoiceSilenceNoticeMonitoring(sessionGeneration: smartToggle.sessionGeneration)
                 }
                 AppLogger.shared.write(
-                    "G9N9N SMART_TOGGLE reopened trace=\(voiceSession.activeBluetoothVoiceTraceID ?? 0) " +
-                        "rollover=\(isRollover)"
+                    "G9N9N SMART_TOGGLE reopened trace=\(voiceSession.activeBluetoothVoiceTraceID ?? 0)"
                 )
             } else {
                 if voiceTapSession.isEnabled {
@@ -330,9 +322,7 @@ extension BridgeAppModel {
         bridge.deviceInformation.hidVersion == 0x011B
     }
 
-    private func requiresHandsFreeSegmentRollover(for bridge: BluetoothRemoteBridge) -> Bool {
-        bridge.deviceInformation.hidVersion == 0x011B && bridge.capabilities.version >= 0x0100
-    }
+
 
     func bluetoothBridgeDidStopVoice(_ bridge: BluetoothRemoteBridge) {
         defer {
@@ -382,26 +372,30 @@ extension BridgeAppModel {
         if rc003VoiceExtension.isEnabled,
            rc003VoiceExtension.isActive,
            rc003VoiceExtension.bridge === bridge {
-            voiceSession.isActive = false
-            voiceSession.loggedBluetoothVoiceAudioDeviceIdentifier = nil
-            rc003VoiceExtension.isAwaitingReopen = true
-            rc003VoiceExtension.didReceiveAudio = false
-            rc003VoiceExtension.extensionTimer?.cancel()
-            rc003VoiceExtension.extensionTimer = nil
-            rc003VoiceExtension.generation &+= 1
-            let opened = bridge.requestMicrophoneOpen()
-            if opened {
-                scheduleRC003VoiceExtensionOpenTimeout(
-                    generation: rc003VoiceExtension.generation
-                )
+            if bridge.lastVoiceStopReason == .audioStallTimeout {
+                finishRC003VoiceExtensionTest(reason: "audio_stall_timeout")
             } else {
-                finishRC003VoiceExtensionTest(reason: "reopen_rejected")
+                voiceSession.isActive = false
+                voiceSession.loggedBluetoothVoiceAudioDeviceIdentifier = nil
+                rc003VoiceExtension.isAwaitingReopen = true
+                rc003VoiceExtension.didReceiveAudio = false
+                rc003VoiceExtension.extensionTimer?.cancel()
+                rc003VoiceExtension.extensionTimer = nil
+                rc003VoiceExtension.generation &+= 1
+                let opened = bridge.requestMicrophoneOpen()
+                if opened {
+                    scheduleRC003VoiceExtensionOpenTimeout(
+                        generation: rc003VoiceExtension.generation
+                    )
+                } else {
+                    finishRC003VoiceExtensionTest(reason: "reopen_rejected")
+                }
+                AppLogger.shared.write(
+                    "RC003 EXTENSION physical_stop reopen_requested=\(opened) " +
+                        "generation=\(rc003VoiceExtension.generation)"
+                )
+                return
             }
-            AppLogger.shared.write(
-                "RC003 EXTENSION physical_stop reopen_requested=\(opened) " +
-                    "generation=\(rc003VoiceExtension.generation)"
-            )
-            return
         }
         if smartToggle.state.shouldReopenOnPhysicalStop(
             bridgeID: identifier,
@@ -412,17 +406,6 @@ extension BridgeAppModel {
             at: bridge.lastVoiceStopAt ?? bridge.nowUptime()
         ) {
             enterG9N9NSmartToggleAwaitingReopen(bridge: bridge, identifier: identifier)
-            return
-        }
-        if smartToggle.state.shouldReopenOnSegmentRolloverStop(
-            bridgeID: identifier,
-            stopReason: bridge.lastVoiceStopReason
-        ) {
-            enterG9N9NSmartToggleAwaitingReopen(
-                bridge: bridge,
-                identifier: identifier,
-                preserveSessionTimers: true
-            )
             return
         }
         let suppressStopTap = smartToggle.ownerBridgeID == identifier && smartToggle.suppressNextTapStopOnClose

@@ -7,7 +7,6 @@ final class G9N9NSmartToggleController {
     var reopenDelayTimer: ScheduledOperation?
     var reopenTimer: ScheduledOperation?
     var deadlineTimer: ScheduledOperation?
-    var segmentRolloverTimer: ScheduledOperation?
     var silenceNoticeTimer: DispatchSourceTimer?
     var suppressNextTapStopOnClose = false
 
@@ -23,8 +22,6 @@ final class G9N9NSmartToggleController {
         reopenDelayTimer = nil
         reopenTimer?.cancel()
         reopenTimer = nil
-        segmentRolloverTimer?.cancel()
-        segmentRolloverTimer = nil
     }
 
     func cancelTimers() {

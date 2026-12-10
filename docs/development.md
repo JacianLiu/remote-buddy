@@ -215,11 +215,11 @@ predictor restoration. MIC_EXTEND uses the stream ID every ten seconds while
 streaming, though keepalive effectiveness is firmware-dependent: `0x0110 / FW 26.2`
 was verified continuously past 60s (68.9s in PR #217), whereas community testing on
 an `0x011B` (`zhuhai_jieli`) compatible unit in #280 showed `MIC_EXTEND` is ignored
-and the stream stops silently around ~60.6s without `AUDIO_STOP`. To work around
-that firmware timer in hands-free Smart Toggle mode, `0x011B` proactively performs
-a 55-second segment rollover (`MIC_CLOSE` → `AUDIO_STOP` → `MIC_OPEN`, leaving a
-brief ~1.1s hardware gap) while `voiceAutoStopDuration` remains the overall session
-cap. Existing generation checks, reconnect backoff, output readiness,
+and the stream stops silently around ~60.6s without `AUDIO_STOP`. Rather than
+proactively reopening the stream for `0x011B`, all remotes and voice modes share a
+universal 4-second audio-stall watchdog: if no BLE audio packets arrive for 4 seconds
+while streaming, the bridge sends `MIC_CLOSE` and stops the session with reason
+`audio_stall_timeout`, while `voiceAutoStopDuration` remains the overall session cap. Existing generation checks, reconnect backoff, output readiness,
 voice ownership and tail draining apply to Google sessions as well as Xiaomi.
 Google voice shortcuts are synthesized in the app; they do not depend on a
 Xiaomi hardware Fn mapping. Physical recording follows the remote's ATVV start
@@ -535,7 +535,7 @@ Validation after the latency and trigger-observation changes (runtime `1cb1d94`)
 
 WorkBuddy 输入框通过同一局部布局内的唯一编辑框、“更多操作”和“语音输入”控件联合识别。生成回复期间“发送”会替换为“停止”，两种状态都可识别；不读取输入框内容或对话文本，不自动发送消息或停止生成。
 
-蓝牙语音停止在清理状态前记录 `ATVV STREAM STOP session=... reason=... close_requested=... partial_frame_bytes=...`，并在 `ATVV STREAM summary` 附带 `stop_reason`。`remote_notification` 仅表示收到了 ATVV 结束通知，不等于证明用户松开按键；`close_requested` 表示本进程此前是否请求过关闭，可区分主动关闭后的设备确认和设备自行报告结束。其他原因包括 `remote_microphone_refused`、`close_unacknowledged`、`close_retry_exhausted`、`write_response_failure`、`flow_control_timeout`、`decode_backlog`、`session_replaced`、`disconnected`、`system_suspended` 和 `bridge_stopped` 等。每次流只记录一次停止，后续清理不会覆盖最初的来源。`fn_pressed_at_stop` 仍仅表示系统 Fn 状态，不能当作遥控器物理语音键状态；日志不推断第三方输入工具是否仍在收音。
+蓝牙语音停止在清理状态前记录 `ATVV STREAM STOP session=... reason=... close_requested=... partial_frame_bytes=...`，并在 `ATVV STREAM summary` 附带 `stop_reason`。`remote_notification` 仅表示收到了 ATVV 结束通知，不等于证明用户松开按键；`close_requested` 表示本进程此前是否请求过关闭，可区分主动关闭后的设备确认和设备自行报告结束。其他原因包括 `remote_microphone_refused`、`audio_stall_timeout`、`close_unacknowledged`、`close_retry_exhausted`、`write_response_failure`、`flow_control_timeout`、`decode_backlog`、`session_replaced`、`disconnected`、`system_suspended` 和 `bridge_stopped` 等。每次流只记录一次停止，后续清理不会覆盖最初的来源。`fn_pressed_at_stop` 仍仅表示系统 Fn 状态，不能当作遥控器物理语音键状态；日志不推断第三方输入工具是否仍在收音。
 
 ### Website screenshots (2026-11-16)
 

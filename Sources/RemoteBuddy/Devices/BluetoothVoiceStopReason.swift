@@ -21,4 +21,5 @@ enum BluetoothVoiceStopReason: String {
     case decodeBacklog = "decode_backlog"
     case unsupportedAudio = "unsupported_audio"
     case initializationFailed = "initialization_failed"
+    case audioStallTimeout = "audio_stall_timeout"
 }

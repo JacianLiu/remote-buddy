@@ -231,6 +231,7 @@ struct G9N9NSmartToggleTests {
     @Test func captureModeFallbackReopensHandsFreeOnFirmware265AndClosesWithStreamZero() async throws {
         let fixture = try makeSmartToggleFixture(voiceButtonMode: .smartToggle)
         let (model, bridge, clock, flushAudio, _, writtenCommands, keyEdges) = fixture
+        bridge.audioStallTimeout = nil
         defer {
             model.started = false
             bridge.stop()

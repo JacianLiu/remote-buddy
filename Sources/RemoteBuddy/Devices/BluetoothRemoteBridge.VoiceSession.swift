@@ -133,6 +133,7 @@ extension BluetoothRemoteBridge {
         localMicrophoneCloseRequested = true
         microphoneKeepalive?.cancel()
         microphoneKeepalive = nil
+        cancelAudioStallWatchdog()
         cancelMicrophoneOpenFallback()
         let currentSession = sessionID
         let cancelledOpenAt = ATVVSessionGate.cancelledOpenUptime(
@@ -193,6 +194,42 @@ extension BluetoothRemoteBridge {
         streamStopWatchdog = nil
     }
 
+    func scheduleAudioStallWatchdog() {
+        cancelAudioStallWatchdog()
+        guard let timeout = audioStallTimeout,
+              timeout > 0,
+              streaming,
+              !microphoneClosePending,
+              streamStopWatchdog == nil,
+              let generation = currentGeneration()
+        else { return }
+        let token = UUID()
+        let expectedSession = sessionID
+        audioStallWatchdogToken = token
+        audioStallWatchdog = scheduleMicrophoneClose(timeout) { [weak self] in
+            guard let self,
+                  self.audioStallWatchdogToken == token,
+                  self.currentGeneration() == generation,
+                  self.streaming,
+                  self.sessionID == expectedSession,
+                  !self.microphoneClosePending,
+                  self.streamStopWatchdog == nil
+            else { return }
+            self.cancelAudioStallWatchdog()
+            AppLogger.shared.write(
+                "ATVV AUDIO stall_timeout session=\(expectedSession) timeout_s=\(Int(timeout.rounded()))"
+            )
+            _ = self.requestMicrophoneClose()
+            self.stopStreaming(reason: .audioStallTimeout)
+        }
+    }
+
+    func cancelAudioStallWatchdog() {
+        audioStallWatchdogToken = nil
+        audioStallWatchdog?.cancel()
+        audioStallWatchdog = nil
+    }
+
     func scheduleMicrophoneCloseWatchdog(for session: UInt8) {
         guard microphoneCloseWatchdog == nil else { return }
         let generation = currentGeneration()
@@ -241,6 +278,7 @@ extension BluetoothRemoteBridge {
         if wasStreaming {
             lastStopAt = nowUptime()
         }
+        cancelAudioStallWatchdog()
         cancelMicrophoneCloseWatchdog()
         cancelStreamStopWatchdog()
         microphoneKeepalive?.cancel()
@@ -258,6 +296,7 @@ extension BluetoothRemoteBridge {
 
     func resetSession(reason: BluetoothVoiceStopReason) {
         recordStreamStop(reason: reason)
+        cancelAudioStallWatchdog()
         cancelMicrophoneCloseWatchdog()
         cancelStreamStopWatchdog()
         microphoneClosePending = false
@@ -719,6 +758,7 @@ extension BluetoothRemoteBridge {
         lastStopAt = nil
         microphoneOpened = true
         scheduleMicrophoneKeepalive()
+        scheduleAudioStallWatchdog()
         AppLogger.shared.write("ATVV STREAM START session=\(sessionID)")
     }
 
@@ -742,6 +782,7 @@ extension BluetoothRemoteBridge {
         microphoneKeepalive?.cancel()
         microphoneKeepalive = nil
         microphoneKeepaliveCount = 0
+        cancelAudioStallWatchdog()
         cancelStreamStopWatchdog()
         guard streaming else { return }
         let gain = settings.gainDB(forBluetoothIdentifier: deviceIdentifier)
@@ -816,6 +857,7 @@ extension BluetoothRemoteBridge {
             startStreaming(initiatedByPhysicalPress: microphoneOpened || capabilities.interaction == 0x03)
             AppLogger.shared.write("ATVV STREAM implicit_audio_race")
         }
+        scheduleAudioStallWatchdog()
 
         let accepted = audioDecoder.append(
             data,

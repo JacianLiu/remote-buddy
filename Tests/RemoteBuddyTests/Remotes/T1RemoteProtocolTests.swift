@@ -734,6 +734,7 @@ struct T1RemoteProtocolTests {
             audioPipeline: audioPipeline,
             scheduleMicrophoneClose: clock.voiceSchedule
         )
+        bridge.audioStallTimeout = nil
         defer { bridge.stop() }
         bridge.testingControlWriteHandler = { data in
             writtenCommands.append(data)
@@ -839,6 +840,7 @@ struct T1RemoteProtocolTests {
             audioPipeline: audioPipeline,
             scheduleMicrophoneClose: clock.voiceSchedule
         )
+        bridge.audioStallTimeout = nil
         defer { bridge.stop() }
         bridge.testingControlWriteHandler = { data in
             writtenCommands.append(data)
