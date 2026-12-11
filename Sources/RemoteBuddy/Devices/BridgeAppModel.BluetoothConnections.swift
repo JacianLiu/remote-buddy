@@ -219,6 +219,7 @@ extension BridgeAppModel {
         remoteBatteryLevels.removeValue(forKey: profileID)
         remotePowerStates.removeValue(forKey: profileID)
         remoteSystemDeviceNames.removeValue(forKey: profileID)
+        vendorGATTButtonObservedProfileIDs.remove(profileID)
         refreshBluetoothPresentation()
         synchronizeBTLEServerLogSource()
         AppLogger.shared.write("REMOTE PROFILE phase=completed result=removed")

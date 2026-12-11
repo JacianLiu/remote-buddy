@@ -112,7 +112,7 @@ extension HIDRemoteMonitor {
                 self.releaseForRevokedPermissions()
                 return
             }
-            guard self.mappingDeliveryIsSafe else {
+            guard self.isMappingDeliverySafe(for: button) else {
                 self.synthesizeReleaseState(for: usage, reason: "native_filter_unavailable")
                 self.pauseForUnavailableNativeFilter()
                 return
@@ -289,7 +289,7 @@ extension HIDRemoteMonitor {
                 self.releaseForRevokedPermissions()
                 return
             }
-            guard self.mappingDeliveryIsSafe else {
+            guard self.isMappingDeliverySafe(for: button) else {
                 self.cancelRepeat(for: usage)
                 self.pauseForUnavailableNativeFilter()
                 return
@@ -355,6 +355,14 @@ extension HIDRemoteMonitor {
         btleLogPendingGestureButtons.remove(button)
     }
 
+    func clearGATTPendingGestureIfFinished(for button: RemoteButton) {
+        guard !gattActiveUsages.contains(button.hidUsage),
+              !activeUsages.contains(button.hidUsage),
+              !gestureRecognizer.isTracking(button)
+        else { return }
+        gattPendingGestureButtons.remove(button)
+    }
+
     func scheduleDoubleClickTimeout(for button: RemoteButton) {
         cancelDoubleClickTimeout(for: button)
         let token = UUID()
@@ -368,6 +376,7 @@ extension HIDRemoteMonitor {
             self.doubleClickTimers.removeValue(forKey: button)
             _ = self.processGestureCommands(self.gestureRecognizer.doubleClickTimedOut(button))
             self.clearBTLELogPendingGestureIfFinished(for: button)
+            self.clearGATTPendingGestureIfFinished(for: button)
             self.clearCapturedApplicationScopeIfIdle(for: button)
         }
         doubleClickTimers[button] = timer
@@ -386,6 +395,7 @@ extension HIDRemoteMonitor {
             self.longPressTimers.removeValue(forKey: button)
             _ = self.processGestureCommands(self.gestureRecognizer.longPressTimedOut(button))
             self.clearBTLELogPendingGestureIfFinished(for: button)
+            self.clearGATTPendingGestureIfFinished(for: button)
             self.clearCapturedApplicationScopeIfIdle(for: button)
         }
         longPressTimers[button] = timer
@@ -455,7 +465,7 @@ extension HIDRemoteMonitor {
             releaseForRevokedPermissions()
             return false
         }
-        guard mappingDeliveryIsSafe else {
+        guard isMappingDeliverySafe(for: button) else {
             pauseForUnavailableNativeFilter()
             return false
         }
@@ -556,6 +566,7 @@ extension HIDRemoteMonitor {
         longPressTimers.values.forEach { $0.cancel() }
         longPressTimers.removeAll()
         btleLogPendingGestureButtons.removeAll()
+        gattPendingGestureButtons.removeAll()
         btleLogOwnsAppSwitcher = false
         capturedApplicationScopes.removeAll()
         gestureRecognizer.reset()
@@ -574,7 +585,8 @@ extension HIDRemoteMonitor {
         let affectedButtons = btleLogPendingGestureButtons.union(RemoteButton.buttons(for: affectedUsages))
         btleLogActiveUsages.removeAll()
         btleLogPendingGestureButtons.removeAll()
-        for usage in affectedUsages {
+        hidActiveUsages.subtract(affectedUsages)
+        for usage in affectedUsages where !gattActiveUsages.contains(usage) {
             activeUsages.remove(usage)
             cancelRepeat(for: usage)
             usageExpiryTokens.removeValue(forKey: usage)
@@ -607,6 +619,40 @@ extension HIDRemoteMonitor {
         emitActiveButtons()
     }
 
+    func releaseVendorGATTInteractions() {
+        guard !gattActiveUsages.isEmpty || !gattPendingGestureButtons.isEmpty else {
+            return
+        }
+        let affectedUsages = gattActiveUsages
+        let affectedButtons = gattPendingGestureButtons.union(RemoteButton.buttons(for: affectedUsages))
+        gattActiveUsages.removeAll()
+        gattPendingGestureButtons.removeAll()
+        for usage in affectedUsages where !hidActiveUsages.contains(usage) {
+            activeUsages.remove(usage)
+            cancelRepeat(for: usage)
+            usageExpiryTokens.removeValue(forKey: usage)
+            usageExpiryTimers.removeValue(forKey: usage)?.cancel()
+            usageHardCeilingTimers.removeValue(forKey: usage)?.cancel()
+            suppressedUntilReleasedUsages.remove(usage)
+            suppressedUsageExpiryTimers.removeValue(forKey: usage)?.cancel()
+            nativePassthroughUsages.remove(usage)
+            cancelDirectPassthroughRepeat(for: usage)
+            if directPassthroughUsages.remove(usage) != nil,
+               let button = RemoteButton.usageMap[usage] {
+                _ = postDirectPassthroughKeyState(for: button, isDown: false)
+            }
+        }
+        for button in affectedButtons where !hidActiveUsages.contains(button.hidUsage) {
+            gestureRecognizer.cancel(button)
+            cancelDoubleClickTimeout(for: button)
+            cancelLongPressTimeout(for: button)
+            finishNonRepeatablePress(button)
+            capturedApplicationScopes.removeValue(forKey: button)
+            _ = onRuntimeButton?(profileID, button, .release)
+        }
+        emitActiveButtons()
+    }
+
     func cancelPendingButtonActions() {
         repeatTimers.values.forEach { $0.cancel() }
         repeatTimers.removeAll()
@@ -630,8 +676,10 @@ extension HIDRemoteMonitor {
         }
         resetGestureRecognition()
         activeUsages.removeAll()
+        hidActiveUsages.removeAll()
         btleLogActiveUsages.removeAll()
         gattActiveUsages.removeAll()
+        gattPendingGestureButtons.removeAll()
         emitActiveButtons()
         appSwitcherCoordinator.finishIfActive(reason: "common_phrases_opened", confirmed: false)
     }
@@ -660,8 +708,10 @@ extension HIDRemoteMonitor {
                 }
             }
         }
+        hidActiveUsages.removeAll()
         btleLogActiveUsages.removeAll()
         gattActiveUsages.removeAll()
+        gattPendingGestureButtons.removeAll()
         repeatTimers.values.forEach { $0.cancel() }
         repeatTimers.removeAll()
         repeatTokens.removeAll()
@@ -706,6 +756,13 @@ extension HIDRemoteMonitor {
 
     var mappingDeliveryIsSafe: Bool {
         activeDeviceIsSeized || nativeSuppressionAvailable()
+    }
+
+    func isMappingDeliverySafe(for button: RemoteButton) -> Bool {
+        mappingDeliveryIsSafe ||
+            currentReportOrigin == .gatt ||
+            gattActiveUsages.contains(button.hidUsage) ||
+            gattPendingGestureButtons.contains(button)
     }
 
     func pauseForUnavailableNativeFilter() {

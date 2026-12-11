@@ -337,14 +337,13 @@ extension HIDRemoteMonitor {
         currentReportFamily = .googleATVV
         currentReportGoogleModel = model ?? currentReportGoogleModel
         currentReportOrigin = .gatt
-        var nextUsages = activeUsages
         if isDown {
-            nextUsages.insert(button.hidUsage)
+            gattActiveUsages.insert(button.hidUsage)
         } else {
-            nextUsages.remove(button.hidUsage)
+            gattActiveUsages.remove(button.hidUsage)
         }
         diagnosticLogger("HID GATT button=\(button.rawValue) down=\(isDown)")
-        process(usages: nextUsages)
+        process(usages: hidActiveUsages.union(gattActiveUsages))
     }
 
     func handleReport(

@@ -21,7 +21,7 @@ enum G9N9NProtocol {
     /// Parses 3-byte vendor GATT notifications from `D343BFC5`:
     /// `[state (0x00=down, 0x01=up), 0x00, androidKeyCode]`.
     static func parseVendorTVKeyNotification(_ data: Data) -> VendorTVControlEvent? {
-        guard data.count >= 3 else { return nil }
+        guard data.count == 3 else { return nil }
         let bytes = Array(data)
         guard bytes[1] == 0x00 else { return nil }
         let isDown: Bool

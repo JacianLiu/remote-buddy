@@ -699,6 +699,7 @@ extension BridgeAppModel {
         guard let profileID = remoteProfileID(for: bridge),
               let profile = settings.remoteDeviceProfiles.first(where: { $0.id == profileID })
         else { return }
+        vendorGATTButtonObservedProfileIDs.insert(profileID)
         let targetMonitor: HIDRemoteMonitor
         if let fingerprint = profile.hidFingerprint, let bound = hidMonitors[fingerprint] {
             targetMonitor = bound
@@ -794,6 +795,11 @@ extension BridgeAppModel {
                 if let profileID = settings.profileID(forBluetoothIdentifier: identifier) {
                     remoteBatteryLevels.removeValue(forKey: profileID)
                     remotePowerStates.removeValue(forKey: profileID)
+                    if let profile = settings.remoteDeviceProfiles.first(where: { $0.id == profileID }),
+                       let fingerprint = profile.hidFingerprint {
+                        hidMonitors[fingerprint]?.releaseVendorGATTInteractions()
+                    }
+                    btleLogMonitors[profileID]?.releaseVendorGATTInteractions()
                     vendorGATTMonitors.removeValue(forKey: profileID)?.stop()
                 }
             }

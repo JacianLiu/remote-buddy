@@ -225,7 +225,8 @@ extension SettingsView {
                     let supportMode = descriptor.supportsBluetoothLogKeyRecovery ? profile.effectiveHIDInputMode : nil
                     connectionHardwareCard(
                         information: hardwareInformation,
-                        supportMode: supportMode
+                        supportMode: supportMode,
+                        vendorGATTButtonObserved: model.vendorGATTButtonObservedProfileIDs.contains(profile.id)
                     )
                     if let usageGuide = ConnectionDeviceUsageGuide.make(
                         for: profile,
@@ -240,7 +241,8 @@ extension SettingsView {
 
     private func connectionHardwareCard(
         information: RemoteDeviceInformation?,
-        supportMode: RemoteHIDInputMode?
+        supportMode: RemoteHIDInputMode?,
+        vendorGATTButtonObserved: Bool = false
     ) -> some View {
         let groups = Self.connectionDeviceReadings(information, localization: localization)
         return VStack(alignment: .leading, spacing: 12) {
@@ -255,7 +257,10 @@ extension SettingsView {
                 Divider()
             }
             if let supportMode {
-                connectionIntegrationModeRow(for: supportMode)
+                connectionIntegrationModeRow(
+                    for: supportMode,
+                    vendorGATTButtonObserved: vendorGATTButtonObserved
+                )
             }
         }
         .padding(12)
@@ -325,13 +330,30 @@ extension SettingsView {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func connectionIntegrationModeRow(for mode: RemoteHIDInputMode) -> some View {
-        let valueKey = switch mode {
-        case .full:
+    static func integrationModeValueKey(
+        for mode: RemoteHIDInputMode,
+        vendorGATTButtonObserved: Bool
+    ) -> String {
+        switch (mode, vendorGATTButtonObserved) {
+        case (.full, false):
             "connection.g9n9n.integration.native_hid"
-        case .bluetoothLogRecovery:
+        case (.full, true):
+            "connection.g9n9n.integration.native_hid_with_gatt"
+        case (.bluetoothLogRecovery, false):
             "connection.g9n9n.integration.btle_log_profile"
+        case (.bluetoothLogRecovery, true):
+            "connection.g9n9n.integration.btle_log_profile_with_gatt"
         }
+    }
+
+    private func connectionIntegrationModeRow(
+        for mode: RemoteHIDInputMode,
+        vendorGATTButtonObserved: Bool
+    ) -> some View {
+        let valueKey = Self.integrationModeValueKey(
+            for: mode,
+            vendorGATTButtonObserved: vendorGATTButtonObserved
+        )
         let isBluetoothLogInactive = mode == .bluetoothLogRecovery &&
             (!settings.g9n9nBluetoothLogRecoveryEnabled ||
                 model.bluetoothLoggingProfileStatus != .installed ||

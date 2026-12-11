@@ -1414,7 +1414,9 @@
 "g9n9n.btle_log.privacy_note" = "隐私与范围：描述文件未签名，仅对 com.apple.bluetooth 子系统开启私有日志以便恢复您已绑定 G9N9N 遥控器的丢弃按键；不会读取其他设备、不落盘、不上传，随时可在“设备管理”中移除或关闭上方开关。";
 "connection.device.button_integration" = "按键接入方式";
 "connection.g9n9n.integration.native_hid" = "标准系统 HID（原生）";
+"connection.g9n9n.integration.native_hid_with_gatt" = "标准系统 HID（原生）+ TV 键 GATT";
 "connection.g9n9n.integration.btle_log_profile" = "蓝牙日志描述文件 (.mobileconfig)";
+"connection.g9n9n.integration.btle_log_profile_with_gatt" = "蓝牙日志描述文件 (.mobileconfig) + TV 键 GATT";
 "connection.g9n9n.btle_log_inactive_warning" = "该遥控器通过蓝牙日志描述文件接入，但当前未开启「蓝牙日志全键兼容」、尚未确认描述文件已安装，或日志仍被遮蔽为 <private>；恢复生效前普通按键可能无响应。";
 "button_mapping.google.btle_log_subtitle" = "当前通过蓝牙日志描述文件（.mobileconfig）恢复全部 14 颗普通按键与常用语触发；语音键固定用于遥控器麦克风。";
 

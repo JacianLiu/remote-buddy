@@ -383,7 +383,9 @@ final class BluetoothRemoteBridge: NSObject {
 
     @discardableResult
     func simulateVendorTVControlPacketForTesting(_ data: Data) -> Bool {
-        handleVendorTVControlPacket(data)
+        guard let generation = currentGeneration(),
+              lifecycle.acceptsProtocolData(generation: generation) else { return false }
+        return handleVendorTVControlPacket(data)
     }
 
     func simulateBatteryPollingScheduleDuringSuspensionForTesting() {

@@ -419,6 +419,7 @@ extension BridgeAppModel {
             )
         }
         for target in targets {
+            vendorGATTMonitors.removeValue(forKey: target.profileID)?.stop()
             let monitor = makeHIDMonitor(
                 profileID: target.profileID,
                 targetFingerprint: target.fingerprint
@@ -962,6 +963,7 @@ extension BridgeAppModel {
         else { return nil }
         if existingProfileID == nil {
             appliedHIDMonitoringConfiguration = nil
+            vendorGATTMonitors.removeValue(forKey: resolvedProfileID)?.stop()
             monitor.assignProfileID(resolvedProfileID)
             hidMonitors[fingerprint] = monitor
             if discoveryHIDMonitor === monitor {

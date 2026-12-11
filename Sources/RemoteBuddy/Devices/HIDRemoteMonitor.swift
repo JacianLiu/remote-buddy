@@ -191,9 +191,11 @@ final class HIDRemoteMonitor {
     var currentReportGoogleModel: RemoteModel?
     /// Reports recovered from the BTLEServer log never reached macOS, so no native key event follows them.
     var currentReportOrigin: HIDReportOrigin = .iohid
+    var hidActiveUsages = Set<UInt16>()
     var btleLogActiveUsages = Set<UInt16>()
     var gattActiveUsages = Set<UInt16>()
     var btleLogPendingGestureButtons = Set<RemoteButton>()
+    var gattPendingGestureButtons = Set<RemoteButton>()
     var btleLogOwnsAppSwitcher = false
     var nativeGoogleIOHIDObserved = false
     var lastGoogleReportByOrigin: [HIDReportOrigin: (reportID: UInt32, usages: Set<UInt16>, time: TimeInterval)] = [:]
@@ -525,8 +527,10 @@ final class HIDRemoteMonitor {
 
     func stop() {
         isWaitingForMatchingServices = false
+        hidActiveUsages.removeAll()
         btleLogActiveUsages.removeAll()
         gattActiveUsages.removeAll()
+        gattPendingGestureButtons.removeAll()
         nativeGoogleIOHIDObserved = false
         lastGoogleReportByOrigin.removeAll()
         if ownsEventSuppressor { eventSuppressor.stop() }

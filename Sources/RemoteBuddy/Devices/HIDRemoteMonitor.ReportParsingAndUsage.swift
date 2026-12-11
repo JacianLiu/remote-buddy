@@ -253,7 +253,8 @@ extension HIDRemoteMonitor {
         for usage in activeT1PassthroughUsages {
             refreshT1PassthroughExpiry(usage)
         }
-        process(usages: usages)
+        hidActiveUsages = usages
+        process(usages: hidActiveUsages.union(gattActiveUsages))
     }
 
     static func handlesAppSwitcherControl(_ button: RemoteButton) -> Bool {
@@ -354,10 +355,12 @@ extension HIDRemoteMonitor {
             btleLogPendingGestureButtons.formUnion(pressedButtons)
         } else if currentReportOrigin == .gatt {
             gattActiveUsages.formUnion(pressed)
+            gattPendingGestureButtons.formUnion(pressedButtons)
         } else if currentReportOrigin == .iohid {
             btleLogActiveUsages.subtract(pressed)
             btleLogPendingGestureButtons.subtract(pressedButtons)
             gattActiveUsages.subtract(pressed)
+            gattPendingGestureButtons.subtract(pressedButtons)
         }
         for usage in released {
             usageExpiryTokens.removeValue(forKey: usage)
@@ -444,7 +447,8 @@ extension HIDRemoteMonitor {
 
             // Observing a report is safe without a filter; injecting an additional action
             // is not. Default native arrows retain their one-to-one passthrough path.
-            guard mappingDeliveryIsSafe || usesNativePassthrough else {
+            // Vendor GATT notifications never produce native macOS HID events.
+            guard isMappingDeliverySafe(for: button) || usesNativePassthrough else {
                 pauseForUnavailableNativeFilter()
                 continue
             }
@@ -515,7 +519,7 @@ extension HIDRemoteMonitor {
                 profileID: profileID,
                 applicationScope: applicationScope
             ) {
-                guard mappingDeliveryIsSafe else {
+                guard isMappingDeliverySafe(for: button) else {
                     pauseForUnavailableNativeFilter()
                     continue
                 }
@@ -592,6 +596,7 @@ extension HIDRemoteMonitor {
             if let button = RemoteButton.usageMap[usage] {
                 defer {
                     clearBTLELogPendingGestureIfFinished(for: button)
+                    clearGATTPendingGestureIfFinished(for: button)
                     clearCapturedApplicationScopeIfIdle(for: button)
                 }
                 if onRuntimeButton?(profileID, button, .release) == true {
@@ -701,6 +706,8 @@ extension HIDRemoteMonitor {
             armNativeSuppression(button: button, edge: .up, fromBTLEServerLog: wasFromBTLEServerLog)
         }
         activeUsages.remove(usage)
+        hidActiveUsages.remove(usage)
+        gattPendingGestureButtons.remove(button)
         t1Adapter?.removeActiveUsage(usage)
         _ = onRuntimeButton?(profileID, button, .release)
         emitActiveButtons()

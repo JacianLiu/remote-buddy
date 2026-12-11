@@ -243,12 +243,15 @@ extension BluetoothRemoteBridge: @preconcurrency CBCentralManagerDelegate {
         lifecycle = .discovering(generation)
         state = .discovering
         startInitializationTimeout(generation: generation)
-        peripheral.discoverServices([
+        var servicesToDiscover = [
             serviceUUID,
             batteryServiceUUID,
             deviceInformationServiceUUID,
-            vendorTVControlServiceUUID,
-        ])
+        ]
+        if candidateFamily == .googleATVV {
+            servicesToDiscover.append(vendorTVControlServiceUUID)
+        }
+        peripheral.discoverServices(servicesToDiscover)
         AppLogger.shared.write("BLE CONNECTED peripheral=\(peripheral.identifier) name=\(AppLogger.deviceName(peripheral.name))")
     }
 

@@ -1412,7 +1412,9 @@
 "g9n9n.btle_log.privacy_note" = "Privacy & scope: This unsigned profile enables private logging only for com.apple.bluetooth so Remote Buddy can recover dropped reports from your paired G9N9N. Other devices are ignored, logs are not persisted or uploaded, and you can remove the profile or turn off this toggle anytime.";
 "connection.device.button_integration" = "Button Integration";
 "connection.g9n9n.integration.native_hid" = "Standard System HID";
+"connection.g9n9n.integration.native_hid_with_gatt" = "Standard System HID + TV GATT";
 "connection.g9n9n.integration.btle_log_profile" = "Bluetooth Logging Profile (.mobileconfig)";
+"connection.g9n9n.integration.btle_log_profile_with_gatt" = "Bluetooth Logging Profile (.mobileconfig) + TV GATT";
 "connection.g9n9n.btle_log_inactive_warning" = "This remote uses the Bluetooth logging profile, but recovery is currently turned off, the profile is not confirmed installed, or payloads are still redacted as <private>; ordinary buttons may not respond until restored.";
 "button_mapping.google.btle_log_subtitle" = "All 14 ordinary buttons and common phrases are recovered via your installed .mobileconfig Bluetooth logging profile; Voice stays dedicated to the microphone.";
 
