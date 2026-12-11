@@ -690,6 +690,30 @@ extension BridgeAppModel {
         }
     }
 
+    func bluetoothBridge(
+        _ bridge: BluetoothRemoteBridge,
+        didReceiveVendorButtonEvent button: RemoteButton,
+        isDown: Bool
+    ) {
+        guard !audio.suspensionState.suspendsHIDMonitoring else { return }
+        guard let profileID = remoteProfileID(for: bridge),
+              let profile = settings.remoteDeviceProfiles.first(where: { $0.id == profileID })
+        else { return }
+        let targetMonitor: HIDRemoteMonitor
+        if let fingerprint = profile.hidFingerprint, let bound = hidMonitors[fingerprint] {
+            targetMonitor = bound
+        } else if let btleMonitor = btleLogMonitors[profileID] {
+            targetMonitor = btleMonitor
+        } else if let existing = vendorGATTMonitors[profileID] {
+            targetMonitor = existing
+        } else {
+            let monitor = makeHIDMonitor(profileID: profileID, targetFingerprint: nil)
+            vendorGATTMonitors[profileID] = monitor
+            targetMonitor = monitor
+        }
+        targetMonitor.handleVendorGATTButtonEvent(button, isDown: isDown, model: profile.model)
+    }
+
     func batteryLevel(for profileID: UUID) -> Int? {
         remoteBatteryLevels[profileID]
     }
@@ -770,6 +794,7 @@ extension BridgeAppModel {
                 if let profileID = settings.profileID(forBluetoothIdentifier: identifier) {
                     remoteBatteryLevels.removeValue(forKey: profileID)
                     remotePowerStates.removeValue(forKey: profileID)
+                    vendorGATTMonitors.removeValue(forKey: profileID)?.stop()
                 }
             }
             let smartToggleOwnedByBridge = smartToggle.ownerBridgeID == identifier ||

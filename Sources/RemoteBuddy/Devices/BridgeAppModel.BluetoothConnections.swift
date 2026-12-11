@@ -204,6 +204,9 @@ extension BridgeAppModel {
             appliedHIDMonitoringConfiguration = nil
             removedMonitor.stop()
         }
+        if let removedVendorMonitor = vendorGATTMonitors.removeValue(forKey: profileID) {
+            removedVendorMonitor.stop()
+        }
         if let fingerprint = profile.hidFingerprint {
             appliedHIDMonitoringConfiguration = nil
             hidMonitors.removeValue(forKey: fingerprint)?.stop()

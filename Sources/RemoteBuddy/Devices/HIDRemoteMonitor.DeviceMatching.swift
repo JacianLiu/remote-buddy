@@ -310,6 +310,43 @@ extension HIDRemoteMonitor {
         parseAndProcess(reportID: reportID, data: data, source: "btle_log")
     }
 
+    /// Feeds a single vendor GATT button press/release (e.g. G9N9N D343BFC5 TV-control keys)
+    /// into the standard mapping and gesture pipeline without arming native HID suppression.
+    func handleVendorGATTButtonEvent(
+        _ button: RemoteButton,
+        isDown: Bool,
+        model: RemoteModel? = nil
+    ) {
+        guard profileID != nil else {
+            diagnosticLogger("HID GATT button_unrouted reason=unbound_monitor button=\(button.rawValue)")
+            return
+        }
+        guard runtimePermissionsAreValid() else {
+            diagnosticLogger("HID REPORT rejected reason=runtime_permission_revoked source=gatt")
+            releaseForRevokedPermissions()
+            return
+        }
+        let previousFamily = currentReportFamily
+        let previousModel = currentReportGoogleModel
+        let previousOrigin = currentReportOrigin
+        defer {
+            currentReportFamily = previousFamily
+            currentReportGoogleModel = previousModel
+            currentReportOrigin = previousOrigin
+        }
+        currentReportFamily = .googleATVV
+        currentReportGoogleModel = model ?? currentReportGoogleModel
+        currentReportOrigin = .gatt
+        var nextUsages = activeUsages
+        if isDown {
+            nextUsages.insert(button.hidUsage)
+        } else {
+            nextUsages.remove(button.hidUsage)
+        }
+        diagnosticLogger("HID GATT button=\(button.rawValue) down=\(isDown)")
+        process(usages: nextUsages)
+    }
+
     func handleReport(
         from device: IOHIDDevice,
         reportID: UInt32,

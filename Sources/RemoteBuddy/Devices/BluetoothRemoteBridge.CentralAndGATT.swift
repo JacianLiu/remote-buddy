@@ -247,6 +247,7 @@ extension BluetoothRemoteBridge: @preconcurrency CBCentralManagerDelegate {
             serviceUUID,
             batteryServiceUUID,
             deviceInformationServiceUUID,
+            vendorTVControlServiceUUID,
         ])
         AppLogger.shared.write("BLE CONNECTED peripheral=\(peripheral.identifier) name=\(AppLogger.deviceName(peripheral.name))")
     }
@@ -374,6 +375,15 @@ extension BluetoothRemoteBridge {
                 for: batteryService
             )
         }
+        if candidateFamily == .googleATVV,
+           let vendorTVControlService = peripheral.services?.first(where: {
+               $0.uuid == vendorTVControlServiceUUID
+           }) {
+            peripheral.discoverCharacteristics(
+                [vendorTVControlNotifyUUID],
+                for: vendorTVControlService
+            )
+        }
         if let deviceInformationService = peripheral.services?.first(where: {
             $0.uuid == deviceInformationServiceUUID
         }) {
@@ -397,7 +407,8 @@ extension BluetoothRemoteBridge {
         error: Error?
     ) {
         let isOptionalService = service.uuid == batteryServiceUUID ||
-            service.uuid == deviceInformationServiceUUID
+            service.uuid == deviceInformationServiceUUID ||
+            service.uuid == vendorTVControlServiceUUID
         guard shouldRun,
               (!systemSuspension.isSuspended || lifecycle.isReady),
               isCurrent(peripheral),
@@ -452,6 +463,29 @@ extension BluetoothRemoteBridge {
                 delegate?.bluetoothBridge(self, didUpdatePowerState: nil)
             }
             updateBatteryPollingSchedule(generation: generation)
+            return
+        }
+        if service.uuid == vendorTVControlServiceUUID {
+            if let error {
+                AppLogger.shared.write(
+                    "BLE VENDOR_TV characteristic_discovery_failed " +
+                        AppLogger.errorFields(error)
+                )
+                return
+            }
+            guard let characteristic = service.characteristics?.first(where: {
+                $0.uuid == vendorTVControlNotifyUUID
+            }) else {
+                return
+            }
+            let supportsNotifications = characteristic.properties.contains(.notify) ||
+                characteristic.properties.contains(.indicate)
+            guard supportsNotifications else { return }
+            vendorTVControlCharacteristic = characteristic
+            peripheral.setNotifyValue(true, for: characteristic)
+            AppLogger.shared.write(
+                "BLE VENDOR_TV subscribing uuid=\(characteristic.uuid.uuidString)"
+            )
             return
         }
         if service.uuid == deviceInformationServiceUUID {
@@ -554,6 +588,19 @@ extension BluetoothRemoteBridge {
               currentGeneration() == generation,
               lifecycle.acceptsNotificationUpdate(generation: generation)
         else { return }
+        if characteristic.uuid == vendorTVControlNotifyUUID {
+            if let error {
+                AppLogger.shared.write(
+                    "BLE VENDOR_TV notification_failed uuid=\(characteristic.uuid.uuidString) " +
+                        AppLogger.errorFields(error)
+                )
+            } else {
+                AppLogger.shared.write(
+                    "BLE VENDOR_TV notification_state notifying=\(characteristic.isNotifying)"
+                )
+            }
+            return
+        }
         let isOptionalCharacteristic = characteristic.uuid == batteryLevelUUID ||
             characteristic.uuid == batteryLevelStatusUUID
         if isOptionalCharacteristic {
@@ -804,6 +851,11 @@ extension BluetoothRemoteBridge {
             finishInitializationIfReady(generation: generation)
             return
         }
+        if characteristic.uuid == vendorTVControlNotifyUUID {
+            guard lifecycle.acceptsProtocolData(generation: generation) else { return }
+            _ = handleVendorTVControlPacket(data)
+            return
+        }
         if characteristic.uuid == controlUUID {
             guard lifecycle.acceptsCapabilities(generation: generation) ||
                     lifecycle.acceptsProtocolData(generation: generation)
@@ -813,6 +865,13 @@ extension BluetoothRemoteBridge {
             guard lifecycle.acceptsProtocolData(generation: generation) else { return }
             handleAudio(data)
         }
+    }
+
+    @discardableResult
+    func handleVendorTVControlPacket(_ data: Data) -> Bool {
+        guard let event = G9N9NProtocol.parseVendorTVKeyNotification(data) else { return false }
+        delegate?.bluetoothBridge(self, didReceiveVendorButtonEvent: event.button, isDown: event.isDown)
+        return true
     }
 
     private func notifyGoogleModelIfResolved(generation: UInt64) {

@@ -352,9 +352,12 @@ extension HIDRemoteMonitor {
         if currentReportOrigin == .btleServerLog {
             btleLogActiveUsages.formUnion(pressed)
             btleLogPendingGestureButtons.formUnion(pressedButtons)
+        } else if currentReportOrigin == .gatt {
+            gattActiveUsages.formUnion(pressed)
         } else if currentReportOrigin == .iohid {
             btleLogActiveUsages.subtract(pressed)
             btleLogPendingGestureButtons.subtract(pressedButtons)
+            gattActiveUsages.subtract(pressed)
         }
         for usage in released {
             usageExpiryTokens.removeValue(forKey: usage)
@@ -421,7 +424,7 @@ extension HIDRemoteMonitor {
                 armNativeSuppression(button: button, edge: .down)
             }
             var shouldPerformAction = true
-            if deviceFingerprint != nil || (currentReportOrigin == .btleServerLog && profileID != nil),
+            if deviceFingerprint != nil || ((currentReportOrigin == .btleServerLog || currentReportOrigin == .gatt) && profileID != nil),
                let routing = onButtonPressed?(profileID, deviceFingerprint, button) {
                 if profileID == nil {
                     profileID = routing.profileID
@@ -580,7 +583,7 @@ extension HIDRemoteMonitor {
         for usage in released {
             let usedNativePassthrough = nativePassthroughUsages.remove(usage) != nil
             let usedDirectPassthrough = directPassthroughUsages.remove(usage) != nil
-            let wasFromBTLEServerLog = btleLogActiveUsages.remove(usage) != nil || currentReportOrigin == .btleServerLog
+            let wasFromBTLEServerLog = btleLogActiveUsages.remove(usage) != nil || gattActiveUsages.remove(usage) != nil || currentReportOrigin == .btleServerLog || currentReportOrigin == .gatt
             if !activeDeviceIsSeized, !usedNativePassthrough,
                let button = RemoteButton.usageMap[usage] {
                 armNativeSuppression(button: button, edge: .up, fromBTLEServerLog: wasFromBTLEServerLog)
@@ -672,7 +675,7 @@ extension HIDRemoteMonitor {
         usageExpiryTokens.removeValue(forKey: usage)
         usageExpiryTimers.removeValue(forKey: usage)?.cancel()
         usageHardCeilingTimers.removeValue(forKey: usage)?.cancel()
-        let wasFromBTLEServerLog = btleLogActiveUsages.remove(usage) != nil
+        let wasFromBTLEServerLog = btleLogActiveUsages.remove(usage) != nil || gattActiveUsages.remove(usage) != nil
         guard let button = RemoteButton.usageMap[usage] else { return }
         guard activeUsages.contains(usage) || nonRepeatablePressedButtons.contains(button) else { return }
         diagnosticLogger("HID BUTTON recovered reason=\(reason) button=\(button.rawValue)")

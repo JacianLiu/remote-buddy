@@ -508,6 +508,7 @@ extension BluetoothRemoteBridge {
         controlCharacteristic = nil
         batteryCharacteristic = nil
         batteryStatusCharacteristic = nil
+        vendorTVControlCharacteristic = nil
         batteryLevelNeedsPolling = false
         batteryStatusNeedsPolling = false
         hasObservedBatteryLevel = false

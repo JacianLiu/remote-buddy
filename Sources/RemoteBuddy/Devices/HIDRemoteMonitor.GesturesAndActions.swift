@@ -157,7 +157,9 @@ extension HIDRemoteMonitor {
     /// Reports recovered from the BTLEServer log have no native event, so arming would
     /// only risk swallowing a real keyboard press of the same key.
     func armNativeSuppression(button: RemoteButton, edge: RemoteEventEdge, fromBTLEServerLog: Bool = false) {
-        guard !fromBTLEServerLog, currentReportOrigin != .btleServerLog else { return }
+        guard !fromBTLEServerLog,
+              currentReportOrigin != .btleServerLog,
+              currentReportOrigin != .gatt else { return }
         eventSuppressor.arm(button: button, edge: edge)
     }
 
@@ -177,6 +179,7 @@ extension HIDRemoteMonitor {
             )
         guard !activeDeviceIsSeized,
               currentReportOrigin != .btleServerLog,
+              currentReportOrigin != .gatt,
               !appSwitcherCoordinator.isActive,
               !recognizesDoubleClick,
               !recognizesLongPress,
@@ -628,6 +631,7 @@ extension HIDRemoteMonitor {
         resetGestureRecognition()
         activeUsages.removeAll()
         btleLogActiveUsages.removeAll()
+        gattActiveUsages.removeAll()
         emitActiveButtons()
         appSwitcherCoordinator.finishIfActive(reason: "common_phrases_opened", confirmed: false)
     }
@@ -646,7 +650,7 @@ extension HIDRemoteMonitor {
                     armNativeSuppression(
                         button: button,
                         edge: .up,
-                        fromBTLEServerLog: btleLogActiveUsages.contains(usage)
+                        fromBTLEServerLog: btleLogActiveUsages.contains(usage) || gattActiveUsages.contains(usage)
                     )
                 }
             }
@@ -657,6 +661,7 @@ extension HIDRemoteMonitor {
             }
         }
         btleLogActiveUsages.removeAll()
+        gattActiveUsages.removeAll()
         repeatTimers.values.forEach { $0.cancel() }
         repeatTimers.removeAll()
         repeatTokens.removeAll()

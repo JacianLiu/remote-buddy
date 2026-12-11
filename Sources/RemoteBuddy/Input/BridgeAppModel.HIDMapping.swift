@@ -462,6 +462,7 @@ extension BridgeAppModel {
     func cancelButtonMappingInteractions(device: UUID?) {
         hidMonitors.values.filter { $0.profileID == device }.forEach { $0.cancelMappingInteractions() }
         btleLogMonitors.values.filter { $0.profileID == device }.forEach { $0.cancelMappingInteractions() }
+        vendorGATTMonitors.values.filter { $0.profileID == device }.forEach { $0.cancelMappingInteractions() }
         if discoveryHIDMonitor?.profileID == device { discoveryHIDMonitor?.cancelMappingInteractions() }
         AppLogger.shared.write("BUTTON CONFIGURATION phase=completed result=interactions_cancelled")
     }
@@ -503,9 +504,11 @@ extension BridgeAppModel {
         hidEventSuppressor.stop()
         hidMonitors.values.forEach { $0.stop() }
         btleLogMonitors.values.forEach { $0.stop() }
+        vendorGATTMonitors.values.forEach { $0.stop() }
         discoveryHIDMonitor?.stop()
         hidMonitors.removeAll()
         btleLogMonitors.removeAll()
+        vendorGATTMonitors.removeAll()
         discoveryHIDMonitor = nil
         remoteInput.activeRemoteButtons = []
         remoteInput.lastObservedRemoteButtonReport = nil

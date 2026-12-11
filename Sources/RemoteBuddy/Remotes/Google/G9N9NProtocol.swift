@@ -8,6 +8,40 @@ enum G9N9NProtocol {
     static let productID = 0x9450
     static let googleStreamerProductID = 0x9451
 
+    /// Google vendor GATT service carrying TV-control button notifications when a G9N9N
+    /// remote was previously configured on a TV for CEC/IR control (instead of HID 0x1812).
+    static let vendorTVControlServiceUUID = "D343BFC0-5A21-4F05-BC7D-AF01F617B664"
+    static let vendorTVControlNotifyUUID = "D343BFC5-5A21-4F05-BC7D-AF01F617B664"
+
+    struct VendorTVControlEvent: Equatable {
+        let button: RemoteButton
+        let isDown: Bool
+    }
+
+    /// Parses 3-byte vendor GATT notifications from `D343BFC5`:
+    /// `[state (0x00=down, 0x01=up), 0x00, androidKeyCode]`.
+    static func parseVendorTVKeyNotification(_ data: Data) -> VendorTVControlEvent? {
+        guard data.count >= 3 else { return nil }
+        let bytes = Array(data)
+        guard bytes[1] == 0x00 else { return nil }
+        let isDown: Bool
+        switch bytes[0] {
+        case 0x00: isDown = true
+        case 0x01: isDown = false
+        default: return nil
+        }
+        let button: RemoteButton
+        switch bytes[2] {
+        case 0x18: button = .volumeUp
+        case 0x19: button = .volumeDown
+        case 0x1A: button = .power
+        case 0xA4: button = .mute
+        case 0xB2: button = .input
+        default: return nil
+        }
+        return VendorTVControlEvent(button: button, isDown: isDown)
+    }
+
     static func isGoogleStreamerCandidateName(_ raw: String?) -> Bool {
         guard let raw else { return false }
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

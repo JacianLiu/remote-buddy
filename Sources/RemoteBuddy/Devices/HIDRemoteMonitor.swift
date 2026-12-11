@@ -159,6 +159,7 @@ enum HIDDeviceMatchDecision: Equatable {
 enum HIDReportOrigin: String, Equatable, Hashable {
     case iohid = "iohid"
     case btleServerLog = "btle_log"
+    case gatt = "gatt"
     case simulated = "simulated"
 }
 
@@ -191,6 +192,7 @@ final class HIDRemoteMonitor {
     /// Reports recovered from the BTLEServer log never reached macOS, so no native key event follows them.
     var currentReportOrigin: HIDReportOrigin = .iohid
     var btleLogActiveUsages = Set<UInt16>()
+    var gattActiveUsages = Set<UInt16>()
     var btleLogPendingGestureButtons = Set<RemoteButton>()
     var btleLogOwnsAppSwitcher = false
     var nativeGoogleIOHIDObserved = false
@@ -524,6 +526,7 @@ final class HIDRemoteMonitor {
     func stop() {
         isWaitingForMatchingServices = false
         btleLogActiveUsages.removeAll()
+        gattActiveUsages.removeAll()
         nativeGoogleIOHIDObserved = false
         lastGoogleReportByOrigin.removeAll()
         if ownsEventSuppressor { eventSuppressor.stop() }

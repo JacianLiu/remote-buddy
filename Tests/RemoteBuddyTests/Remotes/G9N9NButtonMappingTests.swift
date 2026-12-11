@@ -89,4 +89,62 @@ struct G9N9NButtonMappingTests {
             descriptor: G9N9NProtocol.indexedConsumerDescriptor)
         #expect(Set(actions) == [.escape, .deleteBackward])
     }
+
+    @Test func vendorTVControlNotificationParsesAllFiveButtonsAndRejectsInvalidPayloads() {
+        let cases: [(UInt8, RemoteButton)] = [
+            (0x18, .volumeUp),
+            (0x19, .volumeDown),
+            (0x1A, .power),
+            (0xA4, .mute),
+            (0xB2, .input),
+        ]
+        for (keyCode, expectedButton) in cases {
+            #expect(
+                G9N9NProtocol.parseVendorTVKeyNotification(Data([0x00, 0x00, keyCode])) ==
+                    .init(button: expectedButton, isDown: true)
+            )
+            #expect(
+                G9N9NProtocol.parseVendorTVKeyNotification(Data([0x01, 0x00, keyCode])) ==
+                    .init(button: expectedButton, isDown: false)
+            )
+        }
+        #expect(G9N9NProtocol.parseVendorTVKeyNotification(Data()) == nil)
+        #expect(G9N9NProtocol.parseVendorTVKeyNotification(Data([0x00, 0x00])) == nil)
+        #expect(G9N9NProtocol.parseVendorTVKeyNotification(Data([0x02, 0x00, 0x1A])) == nil)
+        #expect(G9N9NProtocol.parseVendorTVKeyNotification(Data([0x00, 0x01, 0x1A])) == nil)
+        #expect(G9N9NProtocol.parseVendorTVKeyNotification(Data([0x00, 0x00, 0xFF])) == nil)
+    }
+
+    @Test func vendorGATTButtonEventsTriggerConfiguredActionsAndClearActiveState() throws {
+        let defaults = EphemeralUserDefaults()
+        let settings = AppSettings(defaults: defaults)
+        settings.onboardingStep = .complete
+        let profile = UUID()
+        var active = Set<RemoteButton>()
+        var performed: [RemoteButton] = []
+        let monitor = HIDRemoteMonitor(
+            settings: settings,
+            profileID: profile,
+            runtimePermissions: { true },
+            nativeSuppressionAvailable: { true },
+            actionPerformer: { button, _, _ in
+                performed.append(button)
+                return true
+            },
+            diagnosticLogger: { _ in }
+        )
+        monitor.onActiveButtons = { _, buttons in active = buttons }
+
+        for button in [RemoteButton.power, .volumeUp, .volumeDown, .mute, .input] {
+            settings.setAction(.escape, for: button, trigger: .singleClick)
+            settings.setAction(.disabled, for: button, trigger: .doubleClick)
+            settings.setAction(.disabled, for: button, trigger: .longPress)
+            performed.removeAll()
+            monitor.handleVendorGATTButtonEvent(button, isDown: true, model: .chromecastVoiceRemote)
+            #expect(active == [button])
+            monitor.handleVendorGATTButtonEvent(button, isDown: false, model: .chromecastVoiceRemote)
+            #expect(active.isEmpty)
+            #expect(performed == [button])
+        }
+    }
 }

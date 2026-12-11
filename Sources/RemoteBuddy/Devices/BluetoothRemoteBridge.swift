@@ -56,6 +56,11 @@ protocol BluetoothRemoteBridgeDelegate: AnyObject {
     ) -> Bool
     func bluetoothBridgeIsClosingToggleVoice(_ bridge: BluetoothRemoteBridge) -> Bool
     func bluetoothBridgeDidRequestStopToggleVoice(_ bridge: BluetoothRemoteBridge)
+    func bluetoothBridge(
+        _ bridge: BluetoothRemoteBridge,
+        didReceiveVendorButtonEvent button: RemoteButton,
+        isDown: Bool
+    )
 }
 
 extension BluetoothRemoteBridgeDelegate {
@@ -76,6 +81,12 @@ extension BluetoothRemoteBridgeDelegate {
     }
 
     func bluetoothBridgeDidRequestStopToggleVoice(_ bridge: BluetoothRemoteBridge) {}
+
+    func bluetoothBridge(
+        _ bridge: BluetoothRemoteBridge,
+        didReceiveVendorButtonEvent button: RemoteButton,
+        isDown: Bool
+    ) {}
 }
 
 @MainActor
@@ -128,6 +139,7 @@ final class BluetoothRemoteBridge: NSObject {
     var controlCharacteristic: CBCharacteristic?
     var batteryCharacteristic: CBCharacteristic?
     var batteryStatusCharacteristic: CBCharacteristic?
+    var vendorTVControlCharacteristic: CBCharacteristic?
     var batteryLevelNeedsPolling = false
     var batteryStatusNeedsPolling = false
     var batteryRefreshWorkItem: DispatchWorkItem?
@@ -369,6 +381,11 @@ final class BluetoothRemoteBridge: NSObject {
         handleAudio(data)
     }
 
+    @discardableResult
+    func simulateVendorTVControlPacketForTesting(_ data: Data) -> Bool {
+        handleVendorTVControlPacket(data)
+    }
+
     func simulateBatteryPollingScheduleDuringSuspensionForTesting() {
         simulateReadyStateForTesting()
         batteryLevelNeedsPolling = true
@@ -409,6 +426,8 @@ final class BluetoothRemoteBridge: NSObject {
     let hardwareRevisionUUID = CBUUID(string: "2A27")
     let softwareRevisionUUID = CBUUID(string: "2A28")
     let manufacturerNameUUID = CBUUID(string: "2A29")
+    let vendorTVControlServiceUUID = CBUUID(string: G9N9NProtocol.vendorTVControlServiceUUID)
+    let vendorTVControlNotifyUUID = CBUUID(string: G9N9NProtocol.vendorTVControlNotifyUUID)
 
     var deviceIdentifier: UUID? {
         peripheral?.identifier ?? targetIdentifier
