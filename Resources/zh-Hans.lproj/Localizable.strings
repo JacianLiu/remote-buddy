@@ -181,6 +181,7 @@
 "action.direct_passthrough.help.ok_space" = "按下时立即映射发送空格键（Space，key code %d），松开时立即结束。适合在浏览器或播放器中按住开启倍速或持续快进，不支持双击与长按手势。";
 "button_mapping.direct_passthrough.active_note" = "当前按键已设置为「按键直通」，按下时立即发送按键、松开时立即结束，不支持双击与长按手势。";
 "button_mapping.direct_passthrough.active_note.with_key" = "当前按键已设置为「按键直通」（%@，key code %d），按下时立即发送按键、松开时立即结束，不支持双击与长按手势。";
+"button_mapping.hold_to_talk.active_note" = "当前按键已设置为「按住说话」，按下开始收音、松开停止收音，不支持双击与长按手势。";
 "action.scroll_up" = "向上滚动";
 "action.scroll_down" = "向下滚动";
 "action.delete_backspace" = "退格";
@@ -236,6 +237,7 @@
 "open_url.test" = "测试打开";
 "open_url.test_failed" = "系统未能打开该链接，请检查网址或协议拼写，以及对应的 App 是否已安装。";
 "action.toggle_long_recording" = "切换持续录音";
+"action.hold_to_talk" = "按住说话";
 "action.open_remote_buddy" = "打开遥控搭子";
 "action.open_codex" = "打开 Codex";
 "action.open_claude" = "打开 Claude";

@@ -291,6 +291,10 @@ extension BridgeAppModel {
             }
         }
         guard action == .toggleLongRecording else { return false }
+        if holdToTalkOwnsLongRecording {
+            AppLogger.shared.write("LONG RECORDING toggle_ignored reason=hold_to_talk_active")
+            return false
+        }
         return toggleLongRecording()
     }
 }

@@ -181,6 +181,7 @@
 "action.direct_passthrough.help.ok_space" = "Maps press and release directly to Space (key code %d). Ideal for holding to speed up playback or seek continuously in browsers or players. Double-click and long-press gestures are bypassed.";
 "button_mapping.direct_passthrough.active_note" = "This button is configured for Direct Passthrough. Press sends key down and release sends key up immediately. Double-click and long-press gestures are bypassed.";
 "button_mapping.direct_passthrough.active_note.with_key" = "This button is configured for Direct Passthrough (%@, key code %d). Press sends key down and release sends key up immediately. Double-click and long-press gestures are bypassed.";
+"button_mapping.hold_to_talk.active_note" = "This button is configured for Hold to Talk. Press starts recording and release stops it. Double-click and long-press gestures are bypassed.";
 "action.scroll_up" = "Scroll Up";
 "action.scroll_down" = "Scroll Down";
 "action.delete_backspace" = "Backspace";
@@ -236,6 +237,7 @@
 "open_url.test" = "Test Open";
 "open_url.test_failed" = "macOS could not open this URL. Check the URL or scheme spelling and verify the target app is installed.";
 "action.toggle_long_recording" = "Toggle Continuous Recording";
+"action.hold_to_talk" = "Hold to Talk";
 "action.open_remote_buddy" = "Open Remote Buddy";
 "action.open_codex" = "Open Codex";
 "action.open_claude" = "Open Claude";

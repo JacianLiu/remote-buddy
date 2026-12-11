@@ -246,6 +246,7 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
     case focusInput
     case contextMenu
     case toggleLongRecording
+    case holdToTalk
     // System & Media: media, audio & display
     case playPause
     case previousCommandLeft
@@ -339,6 +340,7 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
         case .contextMenu: return localization.text("action.context_menu")
         case .focusInput: return localization.text("action.focus_input")
         case .toggleLongRecording: return localization.text("action.toggle_long_recording")
+        case .holdToTalk: return localization.text("action.hold_to_talk")
         case .playPause: return localization.text("action.play_pause")
         case .previousCommandLeft: return localization.text("action.previous_command_left")
         case .nextCommandRight: return localization.text("action.next_command_right")
@@ -472,7 +474,7 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
             return .basicKeys
         case .appSwitcher, .missionControl, .showDesktop, .notificationCenter, .spotlight,
              .spaceLeft, .spaceRight, .lockScreen, .screenshot, .contextMenu, .focusInput,
-             .toggleLongRecording, .playPause, .previousCommandLeft, .nextCommandRight,
+             .toggleLongRecording, .holdToTalk, .playPause, .previousCommandLeft, .nextCommandRight,
              .volumeUp, .volumeDown, .volumeMute, .brightnessUp, .brightnessDown:
             return .systemAndMedia
         case .openCommonPhrases, .textSnippet:
@@ -487,7 +489,13 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
     }
 
     var isAppInternal: Bool {
-        self == .toggleLongRecording || self == .openCommonPhrases
+        self == .toggleLongRecording || self == .holdToTalk || self == .openCommonPhrases
+    }
+
+    /// Actions that own the button's press and release edges, so double-click and
+    /// long-press triggers on the same button never fire.
+    var ownsHoldEdges: Bool {
+        self == .directPassthrough || self == .holdToTalk
     }
 
     var usesShortcutConfiguration: Bool {
@@ -501,6 +509,9 @@ enum ButtonAction: String, CaseIterable, Codable, Identifiable {
         trigger: ButtonTrigger? = nil
     ) -> [ButtonAction] {
         let actions = allCases.filter { action in
+            if action == .holdToTalk {
+                return trigger == nil || trigger == .singleClick || action == current
+            }
             if action == .directPassthrough {
                 guard let button, button.supportsDirectPassthrough, trigger == nil || trigger == .singleClick else {
                     return action == current

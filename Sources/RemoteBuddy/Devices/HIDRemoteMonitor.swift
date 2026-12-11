@@ -262,6 +262,7 @@ final class HIDRemoteMonitor {
     var activeUsages = Set<UInt16>()
     var nativePassthroughUsages = Set<UInt16>()
     var directPassthroughUsages = Set<UInt16>()
+    var holdToTalkUsages = Set<UInt16>()
     var suppressedUntilReleasedUsages = Set<UInt16>()
     var suppressedUsageExpiryTimers: [UInt16: HIDRemoteScheduledTask] = [:]
     var usageExpiryTimers: [UInt16: HIDRemoteScheduledTask] = [:]
@@ -301,6 +302,8 @@ final class HIDRemoteMonitor {
     var isMonitoring: Bool { manager != nil }
     var onInternalAction: ((UUID?, ButtonAction) -> Void)?
     var onT1VoiceHoldChanged: ((UUID?, Bool) -> Void)?
+    /// Hold-to-talk press (`true`) and release (`false`) edges for a mapped button.
+    var onHoldToTalkChanged: ((UUID?, Bool) -> Void)?
     var onNativeGoogleIOHIDVerified: ((UUID?) -> Void)?
     var onboardingWindowIsActive: () -> Bool = { true }
 

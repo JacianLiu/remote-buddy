@@ -545,6 +545,10 @@ extension HIDRemoteMonitor {
                 )
                 continue
             }
+            if action == .holdToTalk {
+                beginHoldToTalk(usage: usage, button: button, trigger: "press")
+                continue
+            }
             if recognizesDoubleClick || recognizesLongPress || gestureRecognizer.isTracking(button) {
                 let commands = gestureRecognizer.press(
                     button,
@@ -598,6 +602,9 @@ extension HIDRemoteMonitor {
                     clearBTLELogPendingGestureIfFinished(for: button)
                     clearGATTPendingGestureIfFinished(for: button)
                     clearCapturedApplicationScopeIfIdle(for: button)
+                }
+                if endHoldToTalk(usage: usage, reason: "release") {
+                    continue
                 }
                 if onRuntimeButton?(profileID, button, .release) == true {
                     if usedDirectPassthrough {
@@ -690,6 +697,7 @@ extension HIDRemoteMonitor {
         gestureRecognizer.cancel(button)
         capturedApplicationScopes.removeValue(forKey: button)
         finishNonRepeatablePress(button)
+        endHoldToTalk(usage: usage, reason: reason)
         if nativePassthroughUsages.remove(usage) != nil {
             for event in button.nativeEvents {
                 if case .keyboard(let code) = event {
@@ -716,7 +724,8 @@ extension HIDRemoteMonitor {
     func recoverMissingRelease(for usage: UInt16) {
         // Some remotes send no reports during a repeat or native passthrough hold.
         // Check again in case repeat stops before the independent hard ceiling.
-        if repeatTimers[usage] != nil || nativePassthroughUsages.contains(usage) || directPassthroughUsages.contains(usage) {
+        if repeatTimers[usage] != nil || nativePassthroughUsages.contains(usage) ||
+            directPassthroughUsages.contains(usage) || holdToTalkUsages.contains(usage) {
             refreshUsageExpiry(usage)
             return
         }

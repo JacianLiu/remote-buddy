@@ -141,6 +141,41 @@ extension HIDRemoteMonitor {
         directPassthroughRepeatTimers[usage] = timer
     }
 
+    /// Starts hold-to-talk for a pressed button. The button never enters gesture
+    /// recognition or repeat, so the release edge alone ends the recording.
+    func beginHoldToTalk(usage: UInt16, button: RemoteButton, trigger: String) {
+        guard holdToTalkUsages.insert(usage).inserted else { return }
+        scheduleHardCeiling(
+            for: usage,
+            afterMilliseconds: UInt64(settings.voiceAutoStopDuration.timeInterval * 1_000)
+        )
+        refreshUsageExpiry(usage)
+        AppLogger.shared.write(
+            "HID BUTTON button=\(button.rawValue) trigger=\(trigger) action=holdToTalk phase=press"
+        )
+        onHoldToTalkChanged?(profileID, true)
+    }
+
+    /// Ends hold-to-talk for `usage`. Returns whether that usage was holding to talk.
+    @discardableResult
+    func endHoldToTalk(usage: UInt16, reason: String) -> Bool {
+        guard holdToTalkUsages.remove(usage) != nil else { return false }
+        let buttonName = RemoteButton.usageMap[usage]?.rawValue ?? String(usage)
+        AppLogger.shared.write(
+            "HID BUTTON button=\(buttonName) action=holdToTalk phase=release reason=\(reason)"
+        )
+        if holdToTalkUsages.isEmpty {
+            onHoldToTalkChanged?(profileID, false)
+        }
+        return true
+    }
+
+    func endAllHoldToTalk(reason: String) {
+        for usage in holdToTalkUsages.sorted() {
+            endHoldToTalk(usage: usage, reason: reason)
+        }
+    }
+
     func releaseAllDirectPassthroughUsages() {
         directPassthroughRepeatTokens.removeAll()
         directPassthroughRepeatTimers.values.forEach { $0.cancel() }
@@ -595,6 +630,7 @@ extension HIDRemoteMonitor {
             suppressedUntilReleasedUsages.remove(usage)
             suppressedUsageExpiryTimers.removeValue(forKey: usage)?.cancel()
             nativePassthroughUsages.remove(usage)
+            endHoldToTalk(usage: usage, reason: "input_source_stopped")
             cancelDirectPassthroughRepeat(for: usage)
             if directPassthroughUsages.remove(usage) != nil,
                let button = RemoteButton.usageMap[usage] {
@@ -636,6 +672,7 @@ extension HIDRemoteMonitor {
             suppressedUntilReleasedUsages.remove(usage)
             suppressedUsageExpiryTimers.removeValue(forKey: usage)?.cancel()
             nativePassthroughUsages.remove(usage)
+            endHoldToTalk(usage: usage, reason: "input_source_stopped")
             cancelDirectPassthroughRepeat(for: usage)
             if directPassthroughUsages.remove(usage) != nil,
                let button = RemoteButton.usageMap[usage] {
@@ -669,6 +706,7 @@ extension HIDRemoteMonitor {
         nonRepeatableReleaseTimers.values.forEach { $0.cancel() }
         nonRepeatableReleaseTimers.removeAll()
         nonRepeatablePressedButtons.removeAll()
+        endAllHoldToTalk(reason: "pending_actions_cancelled")
         let wasT1VoiceHeld = t1Adapter?.voiceHoldActive ?? false
         protocolAdapters.values.forEach { $0.resetTransientState() }
         if wasT1VoiceHeld {
@@ -737,6 +775,7 @@ extension HIDRemoteMonitor {
         nonRepeatableReleaseTimers.values.forEach { $0.cancel() }
         nonRepeatableReleaseTimers.removeAll()
         nonRepeatablePressedButtons.removeAll()
+        endAllHoldToTalk(reason: "input_reset")
         let wasT1VoiceHeld = t1Adapter?.voiceHoldActive ?? false
         protocolAdapters.values.forEach { $0.resetState() }
         if wasT1VoiceHeld {

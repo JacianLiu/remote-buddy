@@ -155,7 +155,7 @@ extension SettingsView {
     func mappingActionSummary(for button: RemoteButton, trigger: ButtonTrigger,
                               configuredAction: ConfiguredButtonAction? = nil,
                               detailed: Bool = false) -> String {
-        if trigger != .singleClick && mappingConfiguration(for: button, trigger: .singleClick).action == .directPassthrough {
+        if trigger != .singleClick && mappingConfiguration(for: button, trigger: .singleClick).action.ownsHoldEdges {
             return "-"
         }
         let configured = configuredAction ?? mappingConfiguration(for: button, trigger: trigger)

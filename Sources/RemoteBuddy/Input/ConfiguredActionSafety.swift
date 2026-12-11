@@ -15,7 +15,7 @@ extension ButtonAction {
              .spaceLeft, .spaceRight, .lockScreen, .screenshot, .contextMenu,
              .volumeUp, .volumeDown, .volumeMute, .brightnessUp, .brightnessDown,
              .playPause, .previousCommandLeft, .nextCommandRight,
-             .toggleLongRecording, .openCommonPhrases, .openCustomApplication, .openURL,
+             .toggleLongRecording, .holdToTalk, .openCommonPhrases, .openCustomApplication, .openURL,
              .toggleTemporaryVoiceShortcut, .repeatSingleClick:
             return false
         default:

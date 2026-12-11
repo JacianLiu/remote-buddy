@@ -249,6 +249,8 @@ final class BridgeAppModel: ObservableObject, BluetoothRemoteBridgeDelegate {
     var longRecordingGeneration: UInt64 = 0
     var longRecordingOpenTimer: DispatchSourceTimer?
     var longRecordingCloseTimer: DispatchSourceTimer?
+    /// Long recording was started by a hold-to-talk press and ends on its release.
+    var holdToTalkOwnsLongRecording = false
     let rc003VoiceExtension: RC003VoiceExtensionController
     let smartToggle = G9N9NSmartToggleController()
     var scheduleSmartToggle: OperationScheduler = ScheduledOperation.mainQueue

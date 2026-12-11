@@ -429,7 +429,7 @@ extension AppSettings {
                trigger: .singleClick,
                profileID: profileID,
                applicationScope: applicationScope
-           ).action == .directPassthrough {
+           ).action.ownsHoldEdges {
             return .disabled
         }
         let configured = configuredBaseAction(
@@ -439,6 +439,9 @@ extension AppSettings {
             applicationScope: applicationScope
         )
         if configured.action == .directPassthrough, !button.supportsDirectPassthrough || trigger != .singleClick {
+            return .disabled
+        }
+        if configured.action == .holdToTalk, trigger != .singleClick {
             return .disabled
         }
         guard configured.action != .repeatSingleClick || trigger == .longPress else { return .disabled }

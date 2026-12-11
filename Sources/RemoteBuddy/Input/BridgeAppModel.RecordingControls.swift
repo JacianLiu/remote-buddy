@@ -38,6 +38,31 @@ extension BridgeAppModel {
         return startLongRecordingAfterAudioReady(true, generation: generation)
     }
 
+    /// Hold-to-talk: a mapped button's press opens the microphone from the host and its
+    /// release closes it, so the recording lasts as long as the button is held. Host-opened
+    /// streams are not cut by the voice key's firmware hold limit (`A3 / 26.5`: 15 s).
+    @discardableResult
+    func setHoldToTalkPressed(_ pressed: Bool) -> Bool {
+        if pressed {
+            guard !longRecordingRequested else {
+                AppLogger.shared.write("HOLD TO TALK rejected reason=long_recording_active")
+                return false
+            }
+            guard toggleLongRecording(), longRecordingRequested else {
+                AppLogger.shared.write("HOLD TO TALK rejected reason=open_rejected")
+                return false
+            }
+            holdToTalkOwnsLongRecording = true
+            AppLogger.shared.write("HOLD TO TALK started")
+            return true
+        }
+        guard holdToTalkOwnsLongRecording else { return false }
+        holdToTalkOwnsLongRecording = false
+        stopLongRecording(reason: "hold_to_talk_release")
+        AppLogger.shared.write("HOLD TO TALK released")
+        return true
+    }
+
     @discardableResult
     func startLongRecordingAfterAudioReady(_ ready: Bool, generation: UInt64) -> Bool {
         guard longRecordingRequested, longRecordingGeneration == generation else { return false }
@@ -74,6 +99,7 @@ extension BridgeAppModel {
 
     func stopLongRecording(reason: String) {
         guard longRecordingRequested else { return }
+        holdToTalkOwnsLongRecording = false
         longRecordingRequested = false
         longRecordingGeneration &+= 1
         cancelLongRecordingTimers()
@@ -112,6 +138,7 @@ extension BridgeAppModel {
     }
 
     func finishLongRecording(reason: String) {
+        holdToTalkOwnsLongRecording = false
         longRecordingBridge = nil
         longRecordingRequested = false
         longRecordingGeneration &+= 1

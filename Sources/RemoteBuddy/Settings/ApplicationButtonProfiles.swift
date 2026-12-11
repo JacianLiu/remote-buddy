@@ -326,7 +326,7 @@ extension AppSettings {
         trigger: ButtonTrigger
     ) -> Bool {
         if trigger != .singleClick,
-           applicationScopedAction(bundleID: bundleID, button: button, trigger: .singleClick).action == .directPassthrough {
+           applicationScopedAction(bundleID: bundleID, button: button, trigger: .singleClick).action.ownsHoldEdges {
             return false
         }
         guard let override = applicationButtonProfiles[bundleID]?.action(for: button, trigger: trigger) else {

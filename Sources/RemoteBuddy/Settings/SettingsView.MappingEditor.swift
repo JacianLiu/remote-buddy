@@ -271,7 +271,8 @@ extension SettingsView {
         trigger: ButtonTrigger
     ) -> some View {
         let configured = mappingConfiguration(for: button, trigger: trigger)
-        let isDirectPassthroughActive = mappingConfiguration(for: button, trigger: .singleClick).action == .directPassthrough
+        let singleClickAction = mappingConfiguration(for: button, trigger: .singleClick).action
+        let isDirectPassthroughActive = singleClickAction.ownsHoldEdges
         let installedBundleIdentifiers = installedPresetBundleIdentifiers
         let visibleFilters = MappingActionFilter.visibleCases(for: button, trigger: trigger)
         let activeFilter = visibleFilters.contains(mappingActionFilter) ? mappingActionFilter : (visibleFilters.first ?? .basicKeys)
@@ -287,7 +288,9 @@ extension SettingsView {
                     Image(systemName: "info.circle.fill")
                         .foregroundStyle(.blue)
                         .font(.system(size: 16))
-                    Text(button.directPassthroughActiveNote(using: localization))
+                    Text(singleClickAction == .holdToTalk
+                        ? localization.text("button_mapping.hold_to_talk.active_note")
+                        : button.directPassthroughActiveNote(using: localization))
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

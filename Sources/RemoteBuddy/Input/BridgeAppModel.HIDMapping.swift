@@ -1146,6 +1146,11 @@ extension BridgeAppModel {
             if let profileID { self.selectRemoteProfile(profileID) }
             self.performInternalAction(action, source: Self.commonPhraseHIDSource(profileID))
         }
+        monitor.onHoldToTalkChanged = { [weak self] profileID, isPressed in
+            guard let self else { return }
+            if isPressed, let profileID { self.selectRemoteProfile(profileID) }
+            _ = self.setHoldToTalkPressed(isPressed)
+        }
         monitor.onT1VoiceHoldChanged = { _, isPressed in
             AppLogger.shared.write("HID T1 voice_hold changed pressed=\(isPressed) mode=toggle")
         }
