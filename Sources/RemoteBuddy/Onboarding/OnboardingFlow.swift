@@ -349,7 +349,10 @@ struct OnboardingVoiceTestChecks {
 }
 
 enum OnboardingAudioSelectionPolicy {
-    private static let supportedUIDs = [BuddyMicrophoneDevicePolicy.deviceUID]
+    private static let supportedUIDs = [
+        BuddyMicrophoneDevicePolicy.deviceUID,
+        BuddyMicrophoneDevicePolicy.outputDeviceUID,
+    ]
 
     static func isSupportedDevice(uid: String, name: String) -> Bool {
         supportedUIDs.contains(uid)
@@ -359,7 +362,8 @@ enum OnboardingAudioSelectionPolicy {
         selectedUID: String,
         availableSupportedUIDs: some Sequence<String>
     ) -> Bool {
-        selectedUID == BuddyMicrophoneDevicePolicy.deviceUID && availableSupportedUIDs.contains(selectedUID)
+        BuddyMicrophoneDevicePolicy.isBuddyMicrophoneUID(selectedUID) &&
+            availableSupportedUIDs.contains { BuddyMicrophoneDevicePolicy.isBuddyMicrophoneUID($0) }
     }
 }
 

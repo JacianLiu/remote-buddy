@@ -386,7 +386,7 @@ extension BridgeAppModel {
     @discardableResult
     func ensureVirtualAudioOutputReady(reason: String) -> Bool {
         if audio.output.isReadyForVoicePlayback {
-            if let device = audio.output.actualDevice ?? audio.output.selectedDevice ?? audioDevices.first(where: { $0.uid == settings.selectedAudioDeviceUID }) {
+            if let device = audio.output.actualDevice ?? audio.output.selectedDevice ?? BuddyMicrophoneDevicePolicy.resolveOutputDevice(for: settings.selectedAudioDeviceUID, in: audioDevices) {
                 let snapshot = CoreAudioDeviceCatalog.virtualAudioAudibilitySnapshot(for: device)
                 if !snapshot.requiresAudibilityRepair {
                     isAudioOutputReady = true
@@ -424,7 +424,7 @@ extension BridgeAppModel {
         completion: @escaping (Bool) -> Void
     ) {
         if audio.output.isReadyForVoicePlayback {
-            if let device = audio.output.actualDevice ?? audio.output.selectedDevice ?? audioDevices.first(where: { $0.uid == settings.selectedAudioDeviceUID }) {
+            if let device = audio.output.actualDevice ?? audio.output.selectedDevice ?? BuddyMicrophoneDevicePolicy.resolveOutputDevice(for: settings.selectedAudioDeviceUID, in: audioDevices) {
                 let snapshot = CoreAudioDeviceCatalog.virtualAudioAudibilitySnapshot(for: device)
                 if !snapshot.requiresAudibilityRepair {
                     isAudioOutputReady = true
@@ -474,9 +474,12 @@ extension BridgeAppModel {
     func updateVirtualAudioDeviceObservation() {
         audio.stopObservingVirtualDevice()
         guard let listener = audio.registeredListener else { return }
-        guard let device = audio.output.actualDevice ?? audio.output.selectedDevice ?? audioDevices.first(where: { $0.uid == settings.selectedAudioDeviceUID }) else { return }
-        let deviceID = device.id
-        guard deviceID != AudioDeviceID(kAudioObjectUnknown), deviceID != 0 else { return }
+        guard let device = audio.output.actualDevice ?? audio.output.selectedDevice ?? BuddyMicrophoneDevicePolicy.resolveOutputDevice(for: settings.selectedAudioDeviceUID, in: audioDevices) else { return }
+        var observedDeviceIDs: [AudioDeviceID] = [device.id]
+        if let companionInput = CoreAudioDeviceCatalog.companionInputDevice(for: device),
+           companionInput.id != device.id {
+            observedDeviceIDs.append(companionInput.id)
+        }
 
         let propertyConfigs: [(AudioObjectPropertySelector, AudioObjectPropertyScope)] = [
             (kAudioDevicePropertyMute, kAudioDevicePropertyScopeInput),
@@ -486,26 +489,29 @@ extension BridgeAppModel {
             (kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal),
         ]
 
-        for (selector, scope) in propertyConfigs {
-            var address = AudioObjectPropertyAddress(
-                mSelector: selector,
-                mScope: scope,
-                mElement: kAudioObjectPropertyElementMain
-            )
-            guard AudioObjectHasProperty(deviceID, &address) else { continue }
-            let result = AudioObjectAddPropertyListenerBlock(
-                deviceID,
-                &address,
-                audio.hardwareListenerQueue,
-                listener
-            )
-            if result == noErr {
-                audio.observedDeviceProperties.append((objectID: deviceID, address: address))
-            } else {
-                AppLogger.shared.write(
-                    "AUDIO RECOVERY device_listener_failed selector=\(selector) scope=\(scope) " +
-                        AppLogger.errorFields(domain: "os_status", code: Int(result))
+        for deviceID in observedDeviceIDs {
+            guard deviceID != AudioDeviceID(kAudioObjectUnknown), deviceID != 0 else { continue }
+            for (selector, scope) in propertyConfigs {
+                var address = AudioObjectPropertyAddress(
+                    mSelector: selector,
+                    mScope: scope,
+                    mElement: kAudioObjectPropertyElementMain
                 )
+                guard AudioObjectHasProperty(deviceID, &address) else { continue }
+                let result = AudioObjectAddPropertyListenerBlock(
+                    deviceID,
+                    &address,
+                    audio.hardwareListenerQueue,
+                    listener
+                )
+                if result == noErr {
+                    audio.observedDeviceProperties.append((objectID: deviceID, address: address))
+                } else {
+                    AppLogger.shared.write(
+                        "AUDIO RECOVERY device_listener_failed selector=\(selector) scope=\(scope) " +
+                            AppLogger.errorFields(domain: "os_status", code: Int(result))
+                    )
+                }
             }
         }
     }
@@ -587,7 +593,7 @@ extension BridgeAppModel {
             }
             let deviceForAudibility = self.audio.output.actualDevice
                 ?? self.audio.output.selectedDevice
-                ?? self.audioDevices.first(where: { $0.uid == self.settings.selectedAudioDeviceUID })
+                ?? BuddyMicrophoneDevicePolicy.resolveOutputDevice(for: self.settings.selectedAudioDeviceUID, in: self.audioDevices)
             let audibility = CoreAudioDeviceCatalog.virtualAudioAudibilitySnapshot(for: deviceForAudibility)
             let configurationHealthy = self.audio.output.isConfigurationHealthyForDiagnostics && !audibility.requiresAudibilityRepair
             if details.contains("device_mute") || details.contains("device_volume") {
@@ -748,7 +754,7 @@ extension BridgeAppModel {
         if selectedDeviceAvailable {
             let deviceForAudibility = self.audio.output.actualDevice
                 ?? self.audio.output.selectedDevice
-                ?? self.audioDevices.first(where: { $0.uid == self.settings.selectedAudioDeviceUID })
+                ?? BuddyMicrophoneDevicePolicy.resolveOutputDevice(for: self.settings.selectedAudioDeviceUID, in: self.audioDevices)
             let audibility = CoreAudioDeviceCatalog.virtualAudioAudibilitySnapshot(for: deviceForAudibility)
             let audibilityHealthy = snapshot.audibilityHealthy && !audibility.requiresAudibilityRepair
             let configurationHealthy = snapshot.engineRunning &&

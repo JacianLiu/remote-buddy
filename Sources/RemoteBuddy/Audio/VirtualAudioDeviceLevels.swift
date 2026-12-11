@@ -82,7 +82,7 @@ extension VirtualAudioDeviceDiagnosticKind {
 
     static func classify(deviceUID: String) -> Self {
         guard !deviceUID.isEmpty else { return .unavailable }
-        if deviceUID == BuddyMicrophoneDevicePolicy.deviceUID {
+        if BuddyMicrophoneDevicePolicy.isBuddyMicrophoneUID(deviceUID) {
             return .buddyMic
         }
         if deviceUID == "BlackHole2ch_UID" {

@@ -393,7 +393,7 @@ final class VirtualAudioOutput: @unchecked Sendable {
         }
         accepted = true
         observeConfigurationChanges(for: engine)
-        status = LocalizedMessage("audio.output.current_format", arguments: [device.name])
+        status = LocalizedMessage("audio.output.current_format", arguments: [BuddyMicrophoneDevicePolicy.displayName(for: device)])
         logger(
             "AUDIO READY target={\(CoreAudioDeviceCatalog.deviceDiagnostic(device))} " +
                 "elapsed_ms=\(elapsedMilliseconds()) " +
@@ -412,7 +412,7 @@ final class VirtualAudioOutput: @unchecked Sendable {
     ) throws -> BuiltAudioGraph {
         recordStage("enumerate_devices")
         let availableDevices = CoreAudioDeviceCatalog.outputDevices()
-        guard let device = availableDevices.first(where: { $0.uid == deviceUID }) else {
+        guard let device = BuddyMicrophoneDevicePolicy.resolveOutputDevice(for: deviceUID, in: availableDevices) else {
             throw AudioGraphConfigurationFailure(
                 status: LocalizedMessage("audio.output.selected_unavailable"),
                 log: "AUDIO CONFIGURE failed reason=selected_device_unavailable " +

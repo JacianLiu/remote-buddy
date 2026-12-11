@@ -43,7 +43,7 @@ extension BridgeAppModel {
         }
         let deviceForAudibility = audio.output.actualDevice
             ?? audio.output.selectedDevice
-            ?? audioDevices.first(where: { $0.uid == settings.selectedAudioDeviceUID })
+            ?? BuddyMicrophoneDevicePolicy.resolveOutputDevice(for: settings.selectedAudioDeviceUID, in: audioDevices)
         let audibilityHealthy = !CoreAudioDeviceCatalog.virtualAudioAudibilitySnapshot(for: deviceForAudibility).requiresAudibilityRepair
         isAudioOutputReady = audio.output.isReadyForVoicePlayback && audibilityHealthy
         guard !isAudioOutputReady else {
@@ -71,7 +71,7 @@ extension BridgeAppModel {
 
     var selectedAudioDeviceIsAvailable: Bool {
         let selectedUID = settings.selectedAudioDeviceUID
-        return !selectedUID.isEmpty && audioDevices.contains { $0.uid == selectedUID }
+        return !selectedUID.isEmpty && BuddyMicrophoneDevicePolicy.resolveOutputDevice(for: selectedUID, in: audioDevices) != nil
     }
 
     func releaseVirtualAudioOutputIfUnused(reason: String) {

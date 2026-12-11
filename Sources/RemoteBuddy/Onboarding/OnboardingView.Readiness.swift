@@ -174,7 +174,10 @@ extension OnboardingView {
     }
 
     var selectedAudioDevice: AudioDeviceInfo? {
-        supportedAudioDevices.first { $0.uid == settings.selectedAudioDeviceUID }
+        BuddyMicrophoneDevicePolicy.resolveOutputDevice(
+            for: settings.selectedAudioDeviceUID,
+            in: supportedAudioDevices
+        )
     }
 
     private var selectedAudioDeviceDiagnosticKind: VirtualAudioDeviceDiagnosticKind {

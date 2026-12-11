@@ -416,7 +416,7 @@ extension OnboardingView {
             return [activeLocalization.text(detailKey), retryHint].joined(separator: "\n\n")
         case .voiceExternalToolNoCommit:
             let toolName = activeLocalization.text(settings.onboardingVoiceTool.titleKey)
-            let micName = selectedAudioDevice?.name ?? BuddyMicrophoneDevicePolicy.deviceName
+            let micName = selectedAudioDevice.map(BuddyMicrophoneDevicePolicy.displayName(for:)) ?? BuddyMicrophoneDevicePolicy.deviceName
             let shortcutText = recoveryShortcutDisplayName(using: activeLocalization)
             let detail = LocalizedMessage(
                 "onboarding.recovery.voice.external_tool_no_commit.detail",
